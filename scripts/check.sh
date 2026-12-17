@@ -17,7 +17,7 @@ fi
 
 work=$(mktemp -d)
 cd "$work"
-tar -C /source -cf - composer.json composer.lock phpunit.xml LICENSE src tests bin scripts | tar -xf -
+tar -C /source -cf - composer.json composer.lock phpunit.xml LICENSE src tests bin scripts examples config | tar -xf -
 php scripts/doctor.php
 composer --version
 composer validate --strict

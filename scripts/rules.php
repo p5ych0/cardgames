@@ -138,7 +138,7 @@ $parser = (new ParserFactory())->createForHostVersion();
 $errors = 0;
 $count = 0;
 $sources = $classes = [];
-foreach (['src', 'tests', 'bin', 'scripts'] as $directory) {
+foreach (['src', 'tests', 'bin', 'scripts', 'examples', 'config'] as $directory) {
     $files = new RecursiveCallbackFilterIterator(
         new RecursiveDirectoryIterator(dirname(__DIR__) . '/' . $directory),
         static fn (SplFileInfo $file): bool => $file->getFilename() !== 'vendor',

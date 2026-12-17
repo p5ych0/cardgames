@@ -63,7 +63,7 @@ final class ConsoleApplication
         if ($command === 'new' && count($arguments) >= 1) {
             $name = array_shift($arguments);
             $options = self::options($arguments);
-            $game = $options['game'] ?? 'trainer';
+            $game = $options['game'] ?? $this->registry->singleId();
             unset($options['game']);
             $session = $this->registry->start($game, $options);
             $this->store->create($name, $session);
@@ -117,14 +117,14 @@ final class ConsoleApplication
 CardGames
 
   list                         List installed game modules
-  new NAME [--game=trainer]     Create a saved session
-           [--seat=1|2|3]       Choose your seat in the trainer (default: 1)
+  new NAME [--game=ID]          Create a saved session using a registered model
+           [--key=value]       Pass setup options to that model
   play NAME                    Play interactively; q saves and quits
   show NAME                    Show the player's view
   act NAME ACTION [--key=value] Perform and save one game action
   help                         Show this help
 
-The trainer supports deal and finish. Each successful action is saved automatically.
+With one registered model, --game can be omitted. Each successful action is saved automatically.
 Session names: 1-64 ASCII letters, digits, underscores or hyphens; start with a letter or digit.
 
 TEXT;

@@ -4,9 +4,10 @@
 [![PHP](https://img.shields.io/badge/PHP-8.5%2B-777BB4)](composer.json)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 
-A standalone terminal application for card game modules, powered by
-[CardDeck](https://github.com/p5ych0/carddeck). The first module is an interactive
-deal trainer: 32 cards, three hands of ten and a two-card talon.
+A terminal host for supplied game models, powered by
+[CardDeck](https://github.com/p5ych0/carddeck). Models own the rules; the host
+provides command routing, rendering and persistence. A bundled example model is
+an interactive deal trainer: 32 cards, three hands of ten and a two-card talon.
 
 Create a session, deal round by round, inspect your own hand, quit and resume in a
 later process. Every successful action is saved automatically. Other players'
@@ -14,6 +15,12 @@ cards, the talon contents and the remaining order are hidden from the terminal v
 
 This is a starter application. The trainer demonstrates dealing and persistence;
 it does not implement bidding, tricks, opponents, scoring or a complete card game.
+
+The [game model contract and gap assessment](docs/GAME-MODEL-CONTRACT.md) separates
+implemented hooks from the player, lifecycle, scoring and input contracts still
+needed. The [survey of card game families](docs/CARD-GAME-SURVEY.md) explains those
+requirements using published rules. This host does not yet support every surveyed
+mechanic or real-time play.
 
 ## Requirements
 
@@ -75,7 +82,7 @@ php bin/cardgames.php play practice
 | --- | --- |
 | `help` | Print usage; also the default when no command is supplied |
 | `list` | List registered game modules |
-| `new NAME --game=trainer --seat=1` | Create a session; these options are the defaults |
+| `new NAME --game=ID --key=value` | Create a session; the selected model validates its setup options |
 | `show NAME` | Show only the module's public player view |
 | `act NAME ACTION --key=value` | Validate, apply and save a module action |
 | `play NAME` | Run the interactive menu until quit or completion |
@@ -84,6 +91,10 @@ Session names contain 1-64 ASCII letters, digits, underscores or hyphens and sta
 with a letter or digit. Options use unique `--name=value` arguments. Exit codes
 are `0` for success, `2` for invalid input or checkpoint format, and `1` for an
 operational failure or rejected game-state transition.
+
+With exactly one registered model, `--game` can be omitted. Otherwise choose its
+ID explicitly. The bundled trainer accepts `--seat=1`, `--seat=2` or `--seat=3`
+and defaults to seat 1; these are trainer rules, not shared host options.
 
 The interactive menu currently supports actions without parameters. A module can
 expose parameterized actions through `act`; richer prompts can be added when a
@@ -117,23 +128,26 @@ durability after a power failure.
 
 ## Add a game
 
-Game rules belong in this repository. CardDeck remains a separate Composer
-dependency. See [the module guide](docs/ADDING-A-GAME.md) for extension points,
-custom cards, multiple decks and checkpoint boundaries.
+Game rules belong to models, which can live in separate Composer packages.
+CardDeck remains a separate dependency. Register trusted model objects in
+[config/games.php](config/games.php). See [the module guide](docs/ADDING-A-GAME.md)
+for the current extension points, and the [model contract](docs/GAME-MODEL-CONTRACT.md)
+for the required next stage.
 
 - [Game::act()](src/Game/Game.php) validates actions and updates game state;
   `Game::view()` returns only player-visible information.
 - [GameModule::start()](src/Game/GameModule.php) and `GameModule::restore()` create
   and validate module state.
 - [GameRegistry](src/Game/GameRegistry.php) allows only explicitly registered
-  modules. Register a new module in [bin/cardgames.php](bin/cardgames.php).
+  modules. Registration does not require editing the console or session host.
 - [Session::snapshot()](src/Game/Session.php) wraps the module state in a versioned
   envelope. [JsonSessionStore::update()](src/Storage/JsonSessionStore.php) persists
   all changes to that session together.
 
-The trainer is an example module, not a restriction on deck sizes, card types or
-rules. New modules can use custom cards, repeated packs, different shufflers and
-in-game additions or transfers through CardDeck's public API.
+The trainer is an example under `examples/Trainer/`; shared code is under `src/`.
+New models can use custom cards, repeated packs, different shufflers and in-game
+additions or transfers through CardDeck's public API. Models must implement the
+corresponding rules and validate them; library capability alone is not game support.
 
 ## Development and coverage
 
@@ -146,10 +160,10 @@ Validated with PHP 8.5.11, PHPUnit 13.5.4 and PCOV 1.0.12:
 
 | Check | Result |
 | --- | --- |
-| PHPUnit | 114 tests, 317 assertions |
+| PHPUnit | 118 tests, 327 assertions |
 | Failures / errors / skipped | 0 / 0 / 0 |
-| Backend rules | 28 PHP files, 0 violations |
-| Line coverage | 92.28% (227/246) |
+| Backend rules | 29 PHP files, 0 violations |
+| Line coverage | 92.37% (230/249) |
 
 Both commands run through Docker Compose without modifying the source tree or
 installing host dependencies. Checks include platform and Composer validation,

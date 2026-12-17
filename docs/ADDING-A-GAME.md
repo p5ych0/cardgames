@@ -3,11 +3,12 @@
 ## Module boundary
 
 Use the existing trainer as a working reference:
-[TrainerModule::start()](../src/Games/Trainer/TrainerModule.php),
-[TrainerGame::act()](../src/Games/Trainer/TrainerGame.php) and
-[TrainerGame::restore()](../src/Games/Trainer/TrainerGame.php).
+[TrainerModule::start()](../examples/Trainer/TrainerModule.php),
+[TrainerGame::act()](../examples/Trainer/TrainerGame.php) and
+[TrainerGame::restore()](../examples/Trainer/TrainerGame.php).
 
-1. Add a module under `src/Games/YourGame/`. Implement
+1. Implement a model in its own Composer package, or add a local example under
+   `examples/` with its own PSR-4 autoload mapping. Implement
    [GameModule](../src/Game/GameModule.php) with a unique lowercase ID and a title.
    Validate every start option before constructing a game.
 2. Implement [Game](../src/Game/Game.php). Its `view()` builds a
@@ -19,7 +20,7 @@ Use the existing trainer as a working reference:
    the game. Check game-specific invariants in addition to CardDeck's validation.
    Do not accept a class name from JSON or deserialize arbitrary PHP objects.
 4. Register the module explicitly with `GameRegistry` in
-   [bin/cardgames.php](../bin/cardgames.php). This makes it available to `list`,
+   [config/games.php](../config/games.php). This makes it available to `list`,
    `new`, `show`, `act` and `play` without changing the console router or store.
 5. Add tests for legal and illegal transitions, information visible to the player,
    restore at each phase, and continuing an original and restored game identically.
@@ -79,3 +80,13 @@ Always build the player view from an explicit allowlist. Full deck snapshots,
 physical IDs, hidden hands, the talon and future stock order belong only in private
 state. A future multiplayer application will also need authenticated player
 identities and server-side authorization before presenting any such view.
+
+## Contract status
+
+The interfaces above are executable extension hooks, not a complete generic game
+protocol. They do not yet declare player limits, actor/viewer identities,
+structured action inputs, lifecycle or score/result types. Follow the
+[game model contract and gap assessment](GAME-MODEL-CONTRACT.md) when designing
+these additions. The [worldwide family survey](CARD-GAME-SURVEY.md) records the
+rule differences behind the requirements. Terminal quit only detaches the UI;
+domain pause, continuation and match completion remain model decisions.

@@ -105,10 +105,24 @@ final class ConsoleApplicationTest extends FilesystemTestCase
         $registry = new GameRegistry(new CounterModule());
         $store = new JsonSessionStore($this->directory, $registry);
         $cli = new ConsoleHarness(new ConsoleApplication($registry, $store));
-        self::assertSame(0, $cli->run(['new', 'count', '--game=counter', '--initial=4']));
+        self::assertSame(0, $cli->run(['new', 'count', '--initial=4']));
         self::assertSame(0, $cli->run(['act', 'count', 'add', '--amount=3']));
         self::assertStringContainsString('Value: 7', $cli->output);
         self::assertSame(0, $cli->run(['play', 'count'], ['1', 'q']));
         self::assertSame(['Value: 8'], $store->load('count')->view()->lines);
+    }
+
+    public function testMultipleModelsRequireSelectionBeforeCreatingState(): void
+    {
+        $registry = new GameRegistry(new CounterModule(), new CounterModule(name: 'another'));
+        $store = new JsonSessionStore($this->directory, $registry);
+        $cli = new ConsoleHarness(new ConsoleApplication($registry, $store));
+        self::assertSame(2, $cli->run(['new', 'ambiguous']));
+        self::assertSame([], glob($this->directory . '/*.json'));
+        self::assertSame(0, $cli->run(['new', 'chosen', '--game=another']));
+        self::assertSame('another', $store->load('chosen')->gameId);
+        self::assertSame(0, $cli->run(['help']));
+        self::assertStringNotContainsString('trainer', $cli->output);
+        self::assertStringNotContainsString('--seat', $cli->output);
     }
 }

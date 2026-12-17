@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace P5ych0\CardGames\Tests\Support;
 
 use P5ych0\CardGames\Game\GameRegistry;
-use P5ych0\CardGames\Games\Trainer\TrainerModule;
+use P5ych0\CardGames\Examples\Trainer\TrainerModule;
 use P5ych0\CardGames\Storage\JsonSessionStore;
 use PHPUnit\Framework\TestCase;
 use RecursiveDirectoryIterator;

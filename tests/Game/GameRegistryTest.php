@@ -6,7 +6,7 @@ namespace P5ych0\CardGames\Tests\Game;
 
 use InvalidArgumentException;
 use P5ych0\CardGames\Game\GameRegistry;
-use P5ych0\CardGames\Games\Trainer\TrainerModule;
+use P5ych0\CardGames\Examples\Trainer\TrainerModule;
 use P5ych0\CardGames\Tests\Support\CounterModule;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
@@ -51,6 +51,23 @@ final class GameRegistryTest extends TestCase
     {
         $this->expectException(InvalidArgumentException::class);
         (new GameRegistry())->start('missing');
+    }
+
+    public function testSoleModelSelectionDoesNotAssumeTheTrainer(): void
+    {
+        self::assertSame('counter', (new GameRegistry(new CounterModule()))->singleId());
+    }
+
+    public function testAnEmptyRegistryHasNoImplicitGame(): void
+    {
+        $this->expectException(InvalidArgumentException::class);
+        (new GameRegistry())->singleId();
+    }
+
+    public function testSeveralModelsRequireAnExplicitChoice(): void
+    {
+        $this->expectException(InvalidArgumentException::class);
+        (new GameRegistry(new TrainerModule(), new CounterModule()))->singleId();
     }
 
     #[DataProvider('invalidSnapshots')]

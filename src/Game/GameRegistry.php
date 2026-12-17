@@ -28,6 +28,15 @@ final class GameRegistry
         return array_map(static fn (GameModule $module): string => $module->title(), $this->modules);
     }
 
+    public function singleId(): string
+    {
+        if (count($this->modules) !== 1) {
+            throw new InvalidArgumentException('Choose a registered game with --game=ID. Run list to see the models.');
+        }
+
+        return array_key_first($this->modules);
+    }
+
     /** @param array<string, string> $options */
     public function start(string $id, array $options = []): Session
     {

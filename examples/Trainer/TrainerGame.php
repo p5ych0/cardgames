@@ -2,7 +2,7 @@
 
 declare(strict_types=1);
 
-namespace P5ych0\CardGames\Games\Trainer;
+namespace P5ych0\CardGames\Examples\Trainer;
 
 use DomainException;
 use InvalidArgumentException;

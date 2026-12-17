@@ -38,6 +38,6 @@ fi
 
 work=$(mktemp -d)
 cd "$work"
-tar -C /source -cf - composer.json composer.lock LICENSE src bin | tar -xf -
+tar -C /source -cf - composer.json composer.lock LICENSE src bin examples config | tar -xf -
 composer install --quiet --no-dev --no-interaction --prefer-dist --no-progress
 exec php bin/cardgames.php "$@"
