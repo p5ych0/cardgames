@@ -1,0 +1,181 @@
+<?php
+
+declare(strict_types=1);
+
+namespace P5ych0\CardGames\Tools;
+
+use Generator;
+use PhpParser\Error;
+use PhpParser\Node;
+use PhpParser\Node\Expr\BinaryOp\Equal;
+use PhpParser\Node\Expr\BinaryOp\NotEqual;
+use PhpParser\Node\Expr\ConstFetch;
+use PhpParser\Node\Expr\FuncCall;
+use PhpParser\Node\FunctionLike;
+use PhpParser\Node\Name;
+use PhpParser\Node\Param;
+use PhpParser\Node\PropertyHook;
+use PhpParser\Node\Stmt\ClassLike;
+use PhpParser\Node\Stmt\ClassMethod;
+use PhpParser\Node\Stmt\GroupUse;
+use PhpParser\Node\Stmt\Namespace_;
+use PhpParser\Node\Stmt\Property;
+use PhpParser\Node\Stmt\Use_;
+use PhpParser\ParserFactory;
+use RecursiveCallbackFilterIterator;
+use RecursiveDirectoryIterator;
+use RecursiveIteratorIterator;
+use SplFileInfo;
+
+require dirname(__DIR__) . '/vendor/autoload.php';
+
+const SOURCE_LIMIT = 300;
+
+function walk(Node $node, ?Node $parent = null): Generator
+{
+    yield [$node, $parent];
+    if ($node instanceof Use_ || $node instanceof GroupUse || $node instanceof Namespace_) {
+        return;
+    }
+
+    foreach ($node->getSubNodeNames() as $key) {
+        $value = $node->$key;
+        foreach (is_array($value) ? $value : [$value] as $child) {
+            if ($child instanceof Node) {
+                yield from walk($child, $node);
+            }
+        }
+    }
+}
+
+function importKey(int $kind, string $name): string
+{
+    return $kind . ':' . ($kind === Use_::TYPE_CONSTANT ? $name : strtolower($name));
+}
+
+function declaredClasses(array $statements, string $namespace = ''): array
+{
+    $classes = [];
+    foreach ($statements as $statement) {
+        foreach (walk($statement) as [$node]) {
+            if ($node instanceof Namespace_) {
+                $classes += declaredClasses($node->stmts ?? [], $node->name?->toString() ?? '');
+            } elseif ($node instanceof ClassLike && $node->name !== null) {
+                $classes[strtolower(ltrim($namespace . '\\' . $node->name->toString(), '\\'))] = true;
+            }
+        }
+    }
+
+    return $classes;
+}
+
+function checkScope(array $statements, callable $report, array $classes, string $namespace = ''): void
+{
+    $imports = $used = $references = [];
+    foreach ($statements as $statement) {
+        foreach (walk($statement) as [$node, $parent]) {
+            $line = $node->getStartLine();
+            if ($node instanceof Namespace_) {
+                checkScope($node->stmts ?? [], $report, $classes, $node->name?->toString() ?? '');
+            } elseif ($node instanceof Use_ || $node instanceof GroupUse) {
+                foreach ($node->uses as $item) {
+                    $kind = $item->type === Use_::TYPE_UNKNOWN ? $node->type : $item->type;
+                    $imports[importKey($kind, $item->getAlias()->toString())] = $item;
+                }
+            } elseif ($node instanceof Name) {
+                if ($node->isFullyQualified() || $node->isRelative()) {
+                    $report($line, 'Import ' . $node->toCodeString() . ' instead of using it inline');
+                    continue;
+                }
+                $kind = match (true) {
+                    $node->isQualified() => Use_::TYPE_NORMAL,
+                    $parent instanceof FuncCall => Use_::TYPE_FUNCTION,
+                    $parent instanceof ConstFetch => Use_::TYPE_CONSTANT,
+                    default => Use_::TYPE_NORMAL,
+                };
+                $key = importKey($kind, $node->getFirst());
+                $used[$key] = true;
+                $localName = strtolower(ltrim($namespace . '\\' . $node->toString(), '\\'));
+                if (
+                    $kind === Use_::TYPE_NORMAL
+                    && !in_array(strtolower($node->toString()), ['self', 'static', 'parent'], true)
+                    && !isset($classes[$localName])
+                ) {
+                    $references[$key] = $node;
+                }
+            } elseif (($node instanceof Param || $node instanceof Property) && $node->type === null) {
+                $report($line, 'Missing parameter or property type');
+            } elseif ($node instanceof FunctionLike && !$node instanceof PropertyHook
+                && $node->getReturnType() === null
+            ) {
+                $magic = $node instanceof ClassMethod
+                    && in_array($node->name->toLowerString(), ['__construct', '__destruct'], true);
+                if (!$magic) {
+                    $report($line, 'Missing return type');
+                }
+            } elseif ($node instanceof Equal || $node instanceof NotEqual) {
+                $report($line, 'Use strict comparison');
+            }
+
+            $doc = $node->getDocComment();
+            if ($doc !== null) {
+                preg_match_all('/(?<![$@])\b[A-Za-z_][A-Za-z0-9_]*\b/', $doc->getText(), $names);
+                foreach ($names[0] as $name) {
+                    $used[importKey(Use_::TYPE_NORMAL, $name)] = true;
+                }
+            }
+        }
+    }
+    foreach (array_diff_key($references, $imports) as $name) {
+        $report($name->getStartLine(), 'Missing import for ' . $name->toString());
+    }
+    foreach (array_diff_key($imports, $used) as $item) {
+        $report($item->getStartLine(), 'Unused import ' . $item->getAlias()->toString());
+    }
+}
+
+$parser = (new ParserFactory())->createForHostVersion();
+$errors = 0;
+$count = 0;
+$sources = $classes = [];
+foreach (['src', 'tests', 'bin', 'scripts'] as $directory) {
+    $files = new RecursiveCallbackFilterIterator(
+        new RecursiveDirectoryIterator(dirname(__DIR__) . '/' . $directory),
+        static fn (SplFileInfo $file): bool => $file->getFilename() !== 'vendor',
+    );
+    foreach (new RecursiveIteratorIterator($files) as $file) {
+        if (!$file->isFile() || $file->getExtension() !== 'php') {
+            continue;
+        }
+        ++$count;
+        $path = $file->getPathname();
+        $report = static function (int $line, string $message) use ($path, &$errors): void {
+            ++$errors;
+            fprintf(STDERR, "%s:%d %s\n", $path, $line, $message);
+        };
+        $code = file_get_contents($path);
+        if ($code === false) {
+            $report(1, 'Cannot read source');
+            continue;
+        }
+        if (!str_starts_with($code, "<?php\n\ndeclare(strict_types=1);\n\n")) {
+            $report(1, 'Use the PSR-12 header with strict_types=1');
+        }
+        $lines = substr_count($code, "\n") + (int) !str_ends_with($code, "\n");
+        if ($lines > SOURCE_LIMIT) {
+            $report($lines, 'Source exceeds ' . SOURCE_LIMIT . ' lines');
+        }
+        try {
+            $statements = $parser->parse($code) ?? [];
+            $classes += declaredClasses($statements);
+            $sources[] = [$statements, $report];
+        } catch (Error $error) {
+            $report($error->getStartLine(), $error->getRawMessage());
+        }
+    }
+}
+foreach ($sources as [$statements, $report]) {
+    checkScope($statements, $report, $classes);
+}
+printf("Checked %d PHP files, %d violations.\n", $count, $errors);
+exit($errors === 0 ? 0 : 1);

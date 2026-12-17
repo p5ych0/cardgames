@@ -1,0 +1,6 @@
+/vendor/
+/.state/
+/.phpunit.cache/
+/coverage/
+/.env
+*.log
