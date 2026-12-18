@@ -75,6 +75,7 @@ final class PreferansDefenceTest extends TestCase
     {
         $registry = new GameRegistry([new PreferansModule()], randomFactory: static fn (): RandomStream => RandomStream::seeded('preferans-defence'));
         $game = $registry->start('preferans-sochi', GameSetup::numbered(3, [...$options, 'hands' => 1]));
+        $this->deal($game);
         $this->act($game, 'p1', 'bid', ['contract' => $contract]);
         $this->act($game, 'p2', 'pass');
         $this->act($game, 'p3', 'pass');
@@ -88,6 +89,7 @@ final class PreferansDefenceTest extends TestCase
     {
         $registry = new GameRegistry([new PreferansModule()], randomFactory: static fn (): RandomStream => RandomStream::seeded('seven-exit'));
         $game = $registry->start('preferans-sochi', GameSetup::numbered(3, ['hands' => 3, 'exit-seven' => true]));
+        $this->deal($game);
         foreach (['p1', 'p2', 'p3'] as $id) {
             $this->act($game, $id, 'pass');
         }
@@ -97,6 +99,7 @@ final class PreferansDefenceTest extends TestCase
             $this->act($game, $actor, 'play', ['card' => $card]);
         }
         $this->act($game, 'p1', 'next');
+        $this->deal($game);
         $choices = $game->view(new Viewer('p2'))->actions['bid']->input->fields['contract']->choices;
         self::assertArrayNotHasKey('6S', $choices);
         self::assertArrayHasKey('7S', $choices);
@@ -108,7 +111,14 @@ final class PreferansDefenceTest extends TestCase
         $this->act($game, 'p3', 'pass');
         $this->act($game, 'p1', 'pass');
         $this->act($game, 'p2', 'next');
+        $this->deal($game);
         self::assertArrayHasKey('6S', $game->view(new Viewer('p3'))->actions['bid']->input->fields['contract']->choices);
+    }
+
+    private function deal(Session $game): void
+    {
+        $this->act($game, $game->snapshot()['state']['state']['actor'], 'cut', ['count' => 4]);
+        $this->act($game, $game->snapshot()['state']['state']['dealer'], 'deal');
     }
 
     private function act(Session $game, string $actor, string $action, array $arguments = []): void

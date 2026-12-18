@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace P5ych0\CardGames\Games\Preferans;
 
 use P5ych0\CardGames\Game\ScoreValue;
+use P5ych0\CardGames\Games\Common\Cards;
 use P5ych0\CardGames\Games\Common\Seats;
 
 final class PreferansScore
@@ -25,7 +26,7 @@ final class PreferansScore
             $cost = $factor * match ($options['raspasy-progression']) {
                 'arithmetic' => $step, 'geometric' => 2 ** ($step - 1), default => 1,
             };
-            $amnesty = $options['amnesty'] ? min($record['tricks']) : 0;
+            $amnesty = $options['amnesty'] ? min(array_intersect_key($record['tricks'], array_flip($ids))) : 0;
             foreach ($ids as $id) {
                 $ledger['mountain'][$id] += ($record['tricks'][$id] - $amnesty) * $cost;
                 if ($record['tricks'][$id] === 0) {
@@ -55,6 +56,10 @@ final class PreferansScore
         } else {
             $ledger['mountain'][$declarer] += $missing * $unit;
         }
+        if (count($ids) === 4) {
+            $bonus = $options['dealer-kitty'] ? self::kittyBonus($record['kitty']) : 0;
+            $ledger['whists'][$record['dealer']][$declarer] += ($missing + $bonus) * $unit;
+        }
         if ($record['resolution'] === 'unopposed') {
             return $ledger;
         }
@@ -64,10 +69,13 @@ final class PreferansScore
 
             return $ledger;
         }
-        $defenders = array_values(array_diff($ids, [$declarer]));
+        $defenders = array_values(array_diff($ids, [$declarer, count($ids) === 4 ? $record['dealer'] : '']));
         $whisters = $record['whisters'];
         $total = array_sum(array_intersect_key($record['tricks'], array_flip($defenders)));
-        if (count($whisters) === 1 && $missing > 0 && $options['gentleman'] && $record['excluded'] === '') {
+        if (count($ids) === 2) {
+            $total += $record['tricks'][PreferansSeats::DUMMY];
+        }
+        if (count($defenders) === 2 && count($whisters) === 1 && $missing > 0 && $options['gentleman'] && $record['excluded'] === '') {
             foreach ($defenders as $id) {
                 $ledger['whists'][$id][$declarer] += intdiv(($total + 2 * $missing) * $unit, 2);
             }
@@ -109,7 +117,7 @@ final class PreferansScore
             foreach ($ledger['whists'] as $against) {
                 $net -= $against[$id];
             }
-            $totals[$id] = new ScoreValue(10 * ($sum - $count * $mountain) + $count * $net, $count);
+            $totals[$id] = new ScoreValue(($count === 2 ? 20 : 10) * ($sum - $count * $mountain) + $count * $net, $count);
         }
 
         return $totals;
@@ -140,5 +148,19 @@ final class PreferansScore
             $ledger['whists'][$id][$recipient] += 10 * $credit;
             $points -= $credit;
         }
+    }
+
+    private static function kittyBonus(array $kitty): int
+    {
+        $ranks = array_map(Cards::rank(...), $kitty);
+        rsort($ranks);
+        $sameSuit = Cards::suit($kitty[0]) === Cards::suit($kitty[1]);
+
+        return match (true) {
+            $ranks === [14, 14] => 3,
+            $sameSuit && $ranks === [14, 13] => 2,
+            $ranks[0] === 14, $sameSuit && $ranks === [13, 12] => 1,
+            default => 0,
+        };
     }
 }

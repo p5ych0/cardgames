@@ -27,6 +27,12 @@ session stream. A model can choose a different strategy for each deal; any such
 strategy must use the supplied stream or save every external outcome needed for
 continuation.
 
+`OrderedShuffle` accepts a complete top-first list of deck-local IDs for scripted
+tests, including physically distinct copies with identical faces. `CardTable`
+accepts either a `RandomStream` or any CardDeck `ShuffleStrategy` when creating
+or resetting a table. Preferans exposes a per-hand factory; see
+[deterministic scenarios](DETERMINISTIC-SCENARIOS.md) for its checkpoint contract.
+
 Bundled standard-card games use their `games/Common/CardTable` helper. A custom
 game does not have to use that helper or its standard-card `Cards` utilities.
 It can work directly with CardDeck or a different component behind its own API.

@@ -7,6 +7,7 @@ namespace P5ych0\CardGames\Games\Common;
 use DomainException;
 use P5ych0\CardDeck\Cards\Card;
 use P5ych0\CardDeck\Deck;
+use P5ych0\CardDeck\Shufflers\ShuffleStrategy;
 use P5ych0\CardGames\Runtime\RandomStream;
 use P5ych0\CardGames\Runtime\StreamShuffle;
 use P5ych0\CardGames\Support\Validate;
@@ -21,7 +22,7 @@ final class CardTable
         $this->catalog = $deck->snapshot()['cards'];
     }
 
-    public static function create(array $cards, array $zones, RandomStream $random): self
+    public static function create(array $cards, array $zones, RandomStream|ShuffleStrategy $random): self
     {
         $table = new self(Deck::from($cards), array_fill_keys($zones, []));
         $table->reset($random);
@@ -54,10 +55,10 @@ final class CardTable
         return new self($deck, $state['zones']);
     }
 
-    public function reset(RandomStream $random): void
+    public function reset(RandomStream|ShuffleStrategy $random): void
     {
         $this->deck->restoreInitial();
-        $this->deck->shuffle(new StreamShuffle($random));
+        $this->deck->shuffle($random instanceof RandomStream ? new StreamShuffle($random) : $random);
         $this->zones = array_fill_keys(array_keys($this->zones), []);
     }
 

@@ -4,21 +4,30 @@ declare(strict_types=1);
 
 namespace P5ych0\CardGames\Games\Preferans;
 
+use Closure;
 use P5ych0\CardGames\Game\ActionDefinition;
 use P5ych0\CardGames\Game\GameResult;
 use P5ych0\CardGames\Game\GameStatus;
+use P5ych0\CardGames\Game\GameSetup;
 use P5ych0\CardGames\Game\GameView;
 use P5ych0\CardGames\Game\Score;
 use P5ych0\CardGames\Game\ScoreValue;
 use P5ych0\CardGames\Game\Viewer;
 use P5ych0\CardGames\Games\Common\CardGame;
+use P5ych0\CardGames\Games\Common\CardTable;
 use P5ych0\CardGames\Games\Common\Seats;
 use P5ych0\CardGames\Input\Field;
 use P5ych0\CardGames\Input\InputSchema;
 use P5ych0\CardGames\Input\InputType;
+use P5ych0\CardGames\Runtime\GameServices;
 
 final class PreferansGame extends CardGame
 {
+    public function __construct(GameSetup $setup, GameServices $services, CardTable $table, array $state, public readonly ?Closure $shuffleFactory = null)
+    {
+        parent::__construct($setup, $services, $table, $state);
+    }
+
     public function view(Viewer $viewer): GameView
     {
         $s = $this->state;
@@ -26,9 +35,17 @@ final class PreferansGame extends CardGame
         $lines = ['Hand: ' . $s['hand'] . '/' . $this->setup->options['hands'], 'Dealer: ' . $s['dealer'] . '; first hand: ' . $s['first'],
             'Contract: ' . ($s['contract'] ?: 'not declared'), 'Declarer: ' . ($s['declarer'] ?: '-'),
             'Auction: ' . (implode(', ', array_map(static fn (array $bid): string => $bid['actor'] . '=' . $bid['bid'], $s['bids'])) ?: '-')];
-        if ($s['kitty'] !== []) {
+        if ($s['kitty'] !== [] && !(count($ids) === 2 && $s['contract'] === 'raspasy')) {
             $kitty = $s['contract'] === 'raspasy' ? array_slice($s['kitty'], 0, min(2, count($s['log']) + 1)) : $s['kitty'];
             $lines[] = 'Exposed kitty: ' . implode(', ', $kitty);
+        }
+        $lines[] = 'Cutter: ' . PreferansSeats::cutter($ids, $s['dealer']) . '; cut: ' . ($s['cut'] ?: 'pending');
+        if (count($ids) === 2) {
+            $dummy = $this->table->codes(Seats::hand(PreferansSeats::DUMMY));
+            $lines[] = 'Dummy: ' . ($s['open'] ? implode(', ', $dummy) : count($dummy) . ' cards')
+                . '; tricks ' . $s['tricks'][PreferansSeats::DUMMY];
+        } elseif (count($ids) === 4) {
+            $lines[] = 'Sitting out: ' . $s['dealer'];
         }
         if (!in_array($s['phase'], ['between', 'finished'], true)) {
             $lines[] = 'To act: ' . $s['actor'] . ($s['phase'] === 'play' ? '; playing from ' . $s['turn'] . ' hand' : '');
@@ -85,7 +102,7 @@ final class PreferansGame extends CardGame
         if ($s['phase'] === 'between') {
             $actions = [$s['votes'] === [] ? new ActionDefinition('next', 'Deal the next hand') : new ActionDefinition('continue', 'Decline early settlement and continue')];
             if (!in_array($actor, $s['votes'], true)) {
-                $actions[] = new ActionDefinition('end', 'Agree to settle now (requires all three players)');
+                $actions[] = new ActionDefinition('end', 'Agree to settle now (requires every participant)');
             }
 
             return $actions;
@@ -93,8 +110,17 @@ final class PreferansGame extends CardGame
         if ($s['phase'] === 'finished' || $s['actor'] !== $actor) {
             return [];
         }
+        if ($s['phase'] === 'cut') {
+            return [new ActionDefinition('cut', 'Move a top packet to the bottom', new InputSchema(
+                new Field('count', 'Number of cards to cut', InputType::Integer, minimum: 4, maximum: 28),
+            ))];
+        }
+        if ($s['phase'] === 'deal') {
+            return [new ActionDefinition('deal', 'Deal five circuits of pairs and a two-card kitty')];
+        }
         if ($s['phase'] === 'auction') {
-            $choices = Auction::choices(PreferansPlay::auction($this), Seats::ids($this->setup), $s['first'], PreferansPlay::minimum($this));
+            $bidders = PreferansSeats::bidders(Seats::ids($this->setup), $s['dealer']);
+            $choices = Auction::choices(PreferansPlay::auction($this), $bidders, $bidders[0], PreferansPlay::minimum($this));
             $actions = [new ActionDefinition('pass', 'Pass for the rest of this auction')];
             if ($choices !== []) {
                 $actions[] = new ActionDefinition('bid', 'Bid a contract', new InputSchema(new Field('contract', 'Bid', InputType::Choice, choices: $choices)));
@@ -128,8 +154,8 @@ final class PreferansGame extends CardGame
         $defenders = PreferansPlay::defenders($this);
         $actions = $s['phase'] === 'mode' ? [new ActionDefinition('open', 'Open both defender hands; control both'), new ActionDefinition('closed', 'Defend with private hands')]
             : [new ActionDefinition('whist', 'Whist'), new ActionDefinition('pass', 'Pass on whisting')];
-        $half = $s['phase'] === 'whist' ? $actor === $defenders[1] && $s['whists'][$defenders[0]] === 'pass'
-            : $this->setup->options['gentleman'] && $actor === $defenders[0] && $s['excluded'] === '';
+        $half = count($this->setup->players) === 2 || ($s['phase'] === 'whist' ? $actor === $defenders[1] && $s['whists'][$defenders[0]] === 'pass'
+            : $this->setup->options['gentleman'] && $actor === $defenders[0] && $s['excluded'] === '');
         if ($half && Contracts::quota($s['contract']) >= 2) {
             $actions[] = new ActionDefinition('half', 'Offer half-whist without playing');
         }
@@ -140,15 +166,21 @@ final class PreferansGame extends CardGame
     protected function apply(string $actor, string $action, array $arguments): void
     {
         switch ($action) {
+            case 'cut':
+                PreferansDeal::cut($this, $arguments['count']);
+                break;
+            case 'deal':
+                PreferansDeal::give($this);
+                break;
             case 'next':
-                PreferansPlay::deal($this, true);
+                PreferansDeal::prepare($this, true);
                 break;
             case 'continue':
                 $this->state['votes'] = [];
                 break;
             case 'end':
                 $this->state['votes'][] = $actor;
-                if (count($this->state['votes']) === 3) {
+                if (count($this->state['votes']) === count($this->setup->players)) {
                     $this->state['ended_early'] = true;
                     $this->state['phase'] = 'finished';
                 }

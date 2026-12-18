@@ -118,6 +118,12 @@ Use `show NAME` to read the public state and `To act` seat. Then use
 whister can control a different participant's hand; the view identifies both.
 All stakes and balances are virtual game chips.
 
+Both Preferans profiles accept `--players=2`, `3` or `4`. Two-player tables use
+a dummy hand; four-player tables rotate the sitting dealer. Each hand begins
+with a mandatory `cut` by the dealer's previous neighbour, then `deal` by the
+dealer. See [Preferans rules and commands](docs/BUNDLED-GAMES.md#sochi-and-leningrad-preferans)
+and [fixed-shuffle test scenarios](docs/DETERMINISTIC-SCENARIOS.md).
+
 | Command | Purpose |
 | --- | --- |
 | `help` | Print usage; also the default with no command |
@@ -234,10 +240,10 @@ Validated with PHP 8.5.11, PHPUnit 13.5.4 and PCOV 1.0.12:
 
 | Check | Result |
 | --- | --- |
-| PHPUnit | 381 tests, 1442 assertions |
+| PHPUnit | 439 tests, 5600 assertions |
 | Failures / errors / skipped | 0 / 0 / 0 |
-| Backend rules | 121 PHP files, 0 violations |
-| Line coverage | 97.84% (2451/2505) |
+| Backend rules | 132 PHP files, 0 violations |
+| Line coverage | 98.04% (2605/2657) |
 
 Both commands run through Docker Compose without modifying the source tree or
 installing host dependencies. Checks include platform and Composer validation,
@@ -247,7 +253,7 @@ commitments, pause and round boundaries, custom cards, transfers, exact fraction
 future shuffles, invalid saves, staged custom scoring, transactional rollback and concurrent stale
 commands. Private-storage checks also exercise permissions and link rejection.
 Bundled-game tests exercise complete matches, Durak transfer capacity, Preferans
-auction/whist variants and zero-sum ledgers, poker hand evaluation and side pots,
+auction/whist variants, 2/3/4-player tables, exact cut/deal/move scripts and zero-sum ledgers, poker hand evaluation and side pots,
 blackjack insurance/splits/doubles/surrender, and shared cards/dice/chips rollback.
 
 The rules require strict types, typed parameters/properties/returns, explicit

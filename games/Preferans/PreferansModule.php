@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace P5ych0\CardGames\Games\Preferans;
 
+use Closure;
+use P5ych0\CardDeck\Shufflers\ShuffleStrategy;
 use P5ych0\CardGames\Game\Game;
 use P5ych0\CardGames\Game\GameDefinition;
 use P5ych0\CardGames\Game\GameModule;
@@ -18,10 +20,12 @@ use P5ych0\CardGames\Input\Field;
 use P5ych0\CardGames\Input\InputSchema;
 use P5ych0\CardGames\Input\InputType;
 use P5ych0\CardGames\Runtime\GameServices;
+use P5ych0\CardGames\Runtime\RandomStream;
 
 final readonly class PreferansModule implements GameModule
 {
-    public function __construct(private bool $leningrad = false)
+    /** @param (Closure(int, RandomStream): ShuffleStrategy)|null $shuffleFactory */
+    public function __construct(private bool $leningrad = false, private ?Closure $shuffleFactory = null)
     {
     }
 
@@ -29,7 +33,7 @@ final readonly class PreferansModule implements GameModule
     {
         return new GameDefinition(new ModelIdentity($this->leningrad ? 'preferans-leningrad' : 'preferans-sochi',
             $this->leningrad ? 'leningrad' : 'sochi', '1', 1, 'standard-32'),
-            $this->leningrad ? 'Preferans - Leningrad' : 'Preferans - Sochi', new PlayerLimits(3, 3, 3), new InputSchema(
+            $this->leningrad ? 'Preferans - Leningrad' : 'Preferans - Sochi', new PlayerLimits(2, 4, 3), new InputSchema(
                 new Field('pool', 'Target pool per player', InputType::Integer, default: 20, minimum: 1, maximum: 500),
                 new Field('hands', 'Agreed maximum hands before settlement', InputType::Integer, default: 50, minimum: 1, maximum: 200),
                 new Field('raspasy-progression', 'Consecutive all-pass prices', InputType::Choice, default: 'arithmetic',
@@ -38,11 +42,13 @@ final readonly class PreferansModule implements GameModule
                 new Field('amnesty', 'Subtract the smallest all-pass trick count', InputType::Boolean, default: true),
                 new Field('exit-seven', 'Minimum seven after an all-pass hand', InputType::Boolean, default: false),
                 new Field('misere-open', 'Expose defenders in misere', InputType::Boolean, default: true),
+                new Field('dealer-kitty', 'Four-player dealer bonus for useful kitty cards', InputType::Boolean, default: false),
                 new Field('gentleman', 'Share a lone whister payout when declarer fails', InputType::Boolean, default: $this->leningrad),
                 new Field('responsibility', 'Whister shortfall liability', InputType::Choice, default: $this->leningrad ? 'half' : 'full',
                     choices: ['full' => 'Full contract price', 'half' => 'Half contract price']),
             ), [
-                'Table' => 'Three players, 32 cards; ten each and a two-card kitty. Dealer rotates every hand.',
+                'Table' => 'Two to four players, 32 cards. Two players use an open-defence dummy; with four the dealer sits out.',
+                'Deal' => 'Dealer rotates; the previous seat must cut 4-28 cards, then the dealer deals pairs and a kitty after the first circuit.',
                 'Auction' => 'Spades < clubs < diamonds < hearts < no trump; 6 through 10; first-call misere between 8NT and 9S; earlier-hand equal bids.',
                 'Play' => 'Follow suit, otherwise trump if possible. Contracts, misere and all-pass hands have different objectives.',
                 'Defence' => 'Whist/pass/half-whist, return of whist, open or closed lone defence; open whister controls both defender hands.',
@@ -60,9 +66,10 @@ final readonly class PreferansModule implements GameModule
 
     public function start(GameSetup $setup, GameServices $services): Game
     {
-        $game = new PreferansGame($setup, $services, CardTable::create(Cards::pack(32), $this->zones($setup), $services->random),
-            PreferansState::initial($setup, $this->leningrad));
-        PreferansPlay::deal($game, false);
+        $game = new PreferansGame($setup, $services, CardTable::create(Cards::pack(32), $this->zones($setup),
+            PreferansDeal::shuffler($this->shuffleFactory, 1, $services->random)),
+            PreferansState::initial($setup, $this->leningrad), $this->shuffleFactory);
+        PreferansDeal::prepare($game, false);
 
         return $game;
     }
@@ -70,7 +77,7 @@ final readonly class PreferansModule implements GameModule
     public function restore(GameSetup $setup, array $state, GameServices $services): Game
     {
         State::shape($state, ['table' => [], 'state' => []]);
-        $game = new PreferansGame($setup, $services, CardTable::restore($state['table'], Cards::pack(32), $this->zones($setup)), $state['state']);
+        $game = new PreferansGame($setup, $services, CardTable::restore($state['table'], Cards::pack(32), $this->zones($setup)), $state['state'], $this->shuffleFactory);
         PreferansState::validate($game, $this->leningrad);
 
         return $game;
@@ -78,7 +85,7 @@ final readonly class PreferansModule implements GameModule
 
     private function zones(GameSetup $setup): array
     {
-        $ids = Seats::ids($setup);
+        $ids = PreferansSeats::slots(Seats::ids($setup));
 
         return [...array_map(Seats::hand(...), $ids), ...array_map(static fn (string $id): string => 'won-' . $id, $ids),
             'kitty', 'discard', 'trick'];

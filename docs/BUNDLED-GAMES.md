@@ -10,14 +10,14 @@ start at version 1. Sources were checked on 2026-12-18.
 | --- | --- | --- | --- |
 | `durak` | 2-6 individuals | 36 or 52 | Losses per hand; fewest losses in a match |
 | `durak-transfer` | 2-6 individuals | 36 or 52 | Same, with transfers before any cover |
-| `preferans-sochi` | Exactly 3 | 32 | Pool, mountain, directed whists, exact settlement |
-| `preferans-leningrad` | Exactly 3 | 32 | Leningrad prices and pool accounting |
+| `preferans-sochi` | 2-4 | 32 | Pool, mountain, directed whists, exact settlement |
+| `preferans-leningrad` | 2-4 | 32 | Leningrad prices and pool accounting |
 | `holdem` | 2-9 | 52 | Conserved virtual chips, pots and final stacks |
 | `ochko` | 2-6, including a human banker | 36 | Settled chip profit against the bank |
 | `blackjack` | 1-7 against an automatic house | 1-8 packs of 52 | Settled chip profit, including half chips |
 
 The existing `trainer` is an additional practice model. These profiles do not
-claim every regional convention. Partnership Durak, four-player Preferans,
+claim every regional convention. Partnership Durak, five-player Preferans,
 pass-card transfers, poker tournament administration and real-money payments are
 outside these profiles. The host accepts separate custom modules for other rules.
 
@@ -73,10 +73,27 @@ rule is used again. Trump exchange and partnerships are not enabled.
 
 ## Sochi and Leningrad Preferans
 
-These are three-player profiles based on the
+These support two, three or four participants, with three as the default, based on the
 [Preferans Codex, sections 3-4](https://game-wiki.guru/published/igryi/preferansa-kodeks.html)
 and the general [Gambler rules](https://www.gambler.ru/Preferans_rules).
-Deal ten cards each and a two-card kitty between dealing packets. Auction order
+The last seat deals first; the deal moves clockwise to the next real participant
+after every hand, including all-pass and unopposed hands. Before any cards are
+dealt, the dealer's previous seat (right-hand neighbour) must `cut` 4-28 cards
+from the top to the bottom. The dealer then performs `deal`: five clockwise
+circuits of two-card packets, with a two-card kitty after the first circuit.
+No one can see a card or start bidding before these actions complete. Cutting
+does not reshuffle the cards. Both phases can be saved and resumed.
+
+```bash
+bash scripts/play.sh new four --game=preferans-sochi --players=4 --pool=20
+bash scripts/play.sh act four cut --as=p3 --revision=0 --count=16
+bash scripts/play.sh act four deal --as=p4 --revision=1
+bash scripts/play.sh play four --as=p1
+bash scripts/play.sh new two --game=preferans-leningrad --players=2 --pool=20
+bash scripts/play.sh play two --as=p1
+```
+
+Auction order
 is spades, clubs, diamonds, hearts, no trump at levels 6-10; first-call misere
 falls between 8NT and 9S. Earlier seats can hold an equal bid. A pass is final.
 The declarer exposes the kitty, privately discards two and declares at least the
@@ -86,8 +103,45 @@ Defenders choose whist/pass, half-whist on six/seven, and return of whist.
 A lone whister chooses open or closed play; open defence gives that whister
 control of both hands. Follow suit, otherwise trump. Misere has no trump and
 requires zero tricks. In open misere a declarer on first hand leads before
-defenders expose their cards. All-pass play uses the kitty suits for the first
-two tricks and first hand leads the first three tricks.
+defenders expose their cards. With three participants, all-pass play uses the
+kitty suits for the first two tricks and first hand leads the first three tricks.
+
+### Two participants: a 32-card dummy-hand convention
+
+The [Gambler hussar rules](https://www.gambler.ru/Preferans_hussar) describe the
+dummy-hand structure; other local two-player conventions also exist. Here the
+dummy is always first hand, followed by the non-dealer and dealer. It receives
+ten cards but never bids, acts independently, votes or has a scoring account.
+The two humans bid in that order. On a contract the sole defender can whist,
+pass, or take half-whist on six/seven without a third participant's confirmation.
+Whisting opens both defensive hands; the defender controls both in turn. Misere
+also uses open defence, regardless of `misere-open`. The dummy leads first.
+Its tricks count towards the sole whister's full defence quota and payout;
+there is only one real defender's consolation payment and no gentleman split.
+
+On all-pass hands the dummy and kitty stay hidden and unused. The non-dealer
+leads, and ten two-card tricks are played; each winner leads the next trick.
+Only the humans enter amnesty and scoring. A mountain-point difference settles
+at ten whists per point, including the selected profile's pool adjustment.
+Other pricing/progression options retain their explicit Sochi/Leningrad values.
+This is not the separate 24-card, two-kitty convention.
+
+### Four participants: a rotating dealer
+
+The dealer receives no hand and cannot bid or defend; the next three seats play.
+All four keep pool, mountain and whist accounts, participate in pool help where
+applicable, and must agree to early settlement. When a normal contract fails,
+the dealer receives consolation per missing trick at the profile's whist price.
+Optional `dealer-kitty` rewards useful cards on normal contracts: one ace or a
+suited king/queen counts as one trick, a suited ace/king as two, and two aces as
+three. It defaults to off and does not pay on misere or all-pass hands. This
+profile does not allow the sitting dealer to take over a passer's hand.
+
+On all-pass hands the dealer's first and second kitty cards automatically lead
+the first two tricks and can win them. Those tricks contain four cards; the
+remaining eight contain three. The first active seat leads trick three,
+regardless of who won trick two. Dealer tricks enter mountain accounting and
+amnesty; a dealer with zero tricks receives the usual zero-trick pool credit.
 
 | Accounting | Sochi default | Leningrad default |
 | --- | --- | --- |
@@ -113,14 +167,19 @@ select progression and amnesty. No real-money value is assigned to a whist.
 | `amnesty` | `true` | Subtract the smallest all-pass trick count |
 | `exit-seven` | `false` | Optional seven minimum after all-pass |
 | `misere-open` | `true` | Open or closed defenders |
+| `dealer-kitty` | `false` | Optional useful-kitty bonus with four participants |
 | `gentleman` | Profile-specific | Sharing convention on failed contracts |
 | `responsibility` | Profile-specific | `full` or `half` whister liability |
 
 The view exposes current trick counts and the cumulative ledger. Its projected
-settlement includes unfinished pools and uses exact thirds of a whist; totals
+settlement includes unfinished pools and uses exact fractions of a whist; totals
 sum to zero without rounding. A complete aggregate pool or the agreed hand limit
-ends the match. Between hands, all three participants can vote `end`; `continue`
+ends the match. Between hands, every real participant can vote `end`; `continue`
 declines that proposal. This keeps early settlement explicit.
+
+For reproducible tests, inject a different CardDeck `ShuffleStrategy` for each
+hand through `PreferansModule`. See [deterministic scenarios](DETERMINISTIC-SCENARIOS.md)
+for fixed card orders, cut semantics, checkpoint handling and executable examples.
 
 ## No-Limit Texas Holdem
 

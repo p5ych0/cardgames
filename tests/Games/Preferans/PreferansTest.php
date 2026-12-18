@@ -85,6 +85,8 @@ final class PreferansTest extends TestCase
     public function testSecondRaspasyKittyCardRemainsHiddenUntilSecondTrick(): void
     {
         $game = $this->registry()->start('preferans-sochi');
+        $this->step($game, 'raspasy');
+        $this->step($game, 'raspasy');
         $this->act($game, 'p1', 'pass');
         $this->act($game, 'p2', 'pass');
         $this->act($game, 'p3', 'pass');
@@ -109,7 +111,12 @@ final class PreferansTest extends TestCase
         $actor = $s['actor'];
         $actions = $game->view(new Viewer($actor))->actions;
         $args = [];
-        if ($s['phase'] === 'auction') {
+        if ($s['phase'] === 'cut') {
+            $action = 'cut';
+            $args = ['count' => 4];
+        } elseif ($s['phase'] === 'deal') {
+            $action = 'deal';
+        } elseif ($s['phase'] === 'auction') {
             $action = $mode !== 'raspasy' && $s['bids'] === [] ? 'bid' : 'pass';
             if ($action === 'bid') {
                 $args = ['contract' => $mode === 'misere' ? 'misere' : '6S'];
