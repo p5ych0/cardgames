@@ -50,7 +50,8 @@ must never select arbitrary PHP classes or files to execute.
 
 Declare a stable model ID, a ruleset/variant ID and version, a state schema
 version and any card-catalog version. These are different identities: changing a
-scoring rule need not change the JSON shape, but can still invalidate old games.
+scoring rule need not change the JSON shape; validate the saved identity against
+the registered model before continuing a session.
 
 Declare `min_players` and `max_players`, together with exact allowed counts or a
 setup validator where an interval is insufficient. Define teams, seating,
@@ -142,6 +143,13 @@ the final outcome. Support negative values, exact fractions or scaled integers,
 multiple award pools, ordering/tie-break criteria and shared results. Avoid
 floating-point rounding for rules that require exact values.
 
+A model may publish provisional turn scores, settled-round breakdowns and running
+match totals together, using separate scopes and components. The host does not
+combine them or decide when to settle them. Pending calculations and committed
+history belong in model state. A model must preserve these boundaries through
+restore so an intermediate result is not credited twice. The custom-scoring
+conformance model exercises a separate final adjustment and a lowest-score winner.
+
 The model decides winners, losers, draws and permitted continuation. The host
 does not sort a numeric score and declare a winner. Tournament standings across
 many independent sessions are a separate optional layer, not a requirement to
@@ -151,8 +159,8 @@ embed a tournament engine in every model.
 
 Persist participants, configuration, all zones, phase, scores, commitments,
 pending decisions/effects, deadlines and the model's identity/version as one
-coherent state. Reject incompatible versions explicitly. A new project does not
-need migration history, but it still needs an explicit compatibility policy.
+coherent state. The initial checkpoint format is 1. Validate its shape and model
+identity before restoring any state.
 
 Preserving the current shuffled order supports exact continuation only until
 new randomness is needed. For reproducible simulation or replay, the model needs
@@ -178,9 +186,10 @@ claim to support reaction-speed games just because their snapshots serialize.
 | Interrupts, several eligible actors and private commitments | [CouncilConformanceTest](../tests/Games/CouncilConformanceTest.php), [DraftConformanceTest](../tests/Games/DraftConformanceTest.php) | Implemented through model-defined actions and projections; terminal inputs are serialized |
 | Pause, round continuation and match completion | [GameStatus](../src/Game/GameStatus.php), [TrainerGame::status()/actions()](../examples/Trainer/TrainerGame.php), [TrainerGameTest](../tests/Games/TrainerGameTest.php) | Implemented; detach, pause, hand boundary, final result and abort remain distinct |
 | Structured scores and results | [Score](../src/Game/Score.php), [ScoreValue](../src/Game/ScoreValue.php), [GameResult](../src/Game/GameResult.php) | Implemented: negative/exact fractions, arbitrary subjects, shared results, tied ranks and award pools; no host scoring arithmetic |
+| Custom intermediate, cumulative and final scoring | [ScoringRules](../tests/Fixtures/ScoringRules.php), [ScoringConformanceTest](../tests/Games/ScoringConformanceTest.php) | Model-owned formulas, timing, round history, final-only adjustments, lowest-score victory and tie breaks; no double counting on restore or repeated settlement |
 | Private storage, concurrent writers and stale commands | [JsonSessionStore::update()](../src/Storage/JsonSessionStore.php), [Session::act()](../src/Game/Session.php), [ConcurrentStoreTest](../tests/Storage/ConcurrentStoreTest.php) | Implemented for one local session; same-revision concurrent commands have one winner |
 | Failed in-memory actions and projection isolation | [SessionContractTest](../tests/Game/SessionContractTest.php) | Candidate state and random stream are discarded on failure; views operate on detached copies |
-| Compatibility and complete checkpoints | `Session::snapshot()`, [GameRegistry::restore()](../src/Game/GameRegistry.php) | Envelope v2 records identity, roster, options, revision, randomness and model state; incompatible/older saves are rejected without migration |
+| Compatibility and complete checkpoints | `Session::snapshot()`, [GameRegistry::restore()](../src/Game/GameRegistry.php) | Initial format 1 records identity, roster, options, revision, randomness and model state; malformed state or mismatched identity is rejected |
 | Future random choices and later shuffles | [RandomStream](../src/Runtime/RandomStream.php), [StreamShuffle](../src/Runtime/StreamShuffle.php), `TrainerGameTest::testRoundAndResumePreserveTheExactRemainingDealAndLaterShuffle()` | Implemented private versioned stream; future gameplay is reproducible when all external outcomes and identities are also recorded |
 | Injected time and model deadlines | [Clock](../src/Runtime/Clock.php), [GameServices](../src/Runtime/GameServices.php), `CouncilConformanceTest::testDeadlineSurvivesRestoreWithoutHostSchedulingOrAutomaticPause()` | Clock and persisted deadlines demonstrated; no automatic scheduler |
 | Real-time/network input, authentication, automatic bots and public replay | `InteractiveRunner::CAPABILITIES`, [GameDefinition::requireCapabilities()](../src/Game/GameDefinition.php) | Unsupported by this adapter; required capabilities are checked before creating or playing a session |
@@ -235,7 +244,7 @@ not launch bots. `--as` is trusted local actor selection, not authentication.
 3. **Whole-session recovery is tested.** Tests cover invalid setup before random
    allocation, views with hidden own cards, private commitments, round/match
    boundaries, custom per-round shuffle strategies, additions/transfers and
-   ownership checks, exact score components, later reshuffles, stale/repeated
+   ownership checks, staged custom scoring and exact components, later reshuffles, stale/repeated
    commands, rollback, checkpoint limits and concurrent local file updates.
 4. **Additional adapters and complete games remain separate work.** Reaction-speed
    transport, authenticated remote players, automatic bots/timers, public replay,

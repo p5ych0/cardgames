@@ -10,6 +10,8 @@ use RuntimeException;
 
 final class Session
 {
+    public const int SNAPSHOT_VERSION = 1;
+
     public readonly string $gameId;
 
     /** Instances are constructed by GameRegistry after identity/setup validation. */
@@ -72,7 +74,7 @@ final class Session
 
     public function snapshot(): array
     {
-        return ['version' => 2, 'model' => $this->definition->identity->toArray(), 'setup' => $this->setup->toArray(),
+        return ['version' => self::SNAPSHOT_VERSION, 'model' => $this->definition->identity->toArray(), 'setup' => $this->setup->toArray(),
             'revision' => $this->revision, 'random' => $this->services->random->snapshot(), 'state' => $this->game->snapshot()];
     }
 }

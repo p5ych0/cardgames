@@ -67,6 +67,52 @@ winners, losers, ordered tied groups and recipients of several award pools. A
 subject may be a player, team or shared group. The renderer preserves model order;
 it does not calculate a winner from the largest score.
 
+## Custom rules and intermediate scoring
+
+A custom game is executable PHP implementing `GameModule` and `Game`, optionally
+with its own collaborators such as a scoring policy or card catalog. It can come
+from a separate Composer package. Register its module object in `GameRegistry`;
+the console, session and storage classes require no game-specific changes.
+`GameDefinition::$rules` contains readable descriptions for `info`, not formulas
+interpreted by the host. Implement the actual rules in your model's `act()`,
+`start()`, `restore()` and `view()` methods.
+
+The model decides when a score is provisional, when it becomes committed, what
+carries into the next round, and which additional calculations happen at the end.
+Keep settled scores, relevant history and pending calculations in the model
+snapshot. Expose as many `Score` rows as needed in `GameView::$scores` while the
+game is active or waiting; use scopes such as `turn`, `round-1` and `match`.
+Components can distinguish base points, penalties, bonuses and totals. Filter
+these rows for the viewer just as you filter hidden cards. The host neither sums
+rows from different scopes nor applies a shared scoring formula.
+
+[ScoringModule::definition()](../tests/Fixtures/ScoringModule.php) and
+[ScoringGame::act()](../tests/Fixtures/ScoringGame.php) form a focused executable
+example. Its private [ScoringRules](../tests/Fixtures/ScoringRules.php) helper
+performs every calculation:
+
+| Boundary | This example's custom rule |
+| --- | --- |
+| Each turn | Provisional score is `(gain * factor - 2 * penalty) / 2`; nothing is banked yet |
+| Round settlement | Gains of at least four receive a `3/2` bonus; the round is banked once |
+| Between rounds | Preserve each settled round and accumulate only committed totals |
+| Match finalization | Add `5/2` only for a participant who never took a penalty |
+| Result | Lowest final score wins; equal totals use the last round, then permit a shared victory |
+
+These rules are examples, not host conventions. A different model may calculate
+scores on card play, trick completion, claims, contracts or any other rule event.
+It may use teams, shared objectives, several awards, alternative formulas and
+its own tie-break sequence. Intermediate calculation does not require finishing
+the match: keep a nonterminal status and expose the model's continuation actions.
+
+[ScoringConformanceTest](../tests/Games/ScoringConformanceTest.php) runs this model
+through the normal registry, session, private JSON store and console. It checks
+negative fractions, configurable formulas, intermediate displays, round bonuses,
+cumulative values, final-only adjustments, lowest-score victory, tie breaks,
+shared results and restoration at every decision boundary. Repeated settlement
+and tampered score caches are rejected; restoring or viewing does not apply an
+award twice.
+
 ## Typed decisions and terminal input
 
 Each `ActionDefinition` supplies an `InputSchema` of `Field` objects. Supported
@@ -203,13 +249,11 @@ scheduler or reaction-speed transport. Its capabilities are `sequential-input`,
 `actor-selection` and `interactive-input`. Declare additional requirements so an
 incompatible adapter rejects the model instead of silently changing its rules.
 
-The current session envelope is version 2. Identity checks include the model ID,
-ruleset ID, rules version, model state schema version and catalog version. Change
-these deliberately when compatibility changes. Older envelopes are rejected
-without rewriting the file; there is no automatic migration in this new project.
-Each model validates every zone, role, pending decision and score in its own state.
-CardDeck v2 snapshots preserve physical IDs; do not accept legacy deck snapshots
-that would allocate new identities while restoring a current session.
+The initial session format is 1. Identity checks include the model ID, ruleset
+ID, rules identity, model state schema and catalog identity. Each model validates
+every zone, role, pending decision and score in its own state. Store CardDeck's
+physical IDs as part of its snapshot; restoring a saved session must not allocate
+new identities for existing cards.
 
 See the [model contract](GAME-MODEL-CONTRACT.md) and
 [worldwide family survey](CARD-GAME-SURVEY.md) for the reasoning and capability

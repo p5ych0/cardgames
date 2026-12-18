@@ -20,7 +20,7 @@ final class TrainerModule implements GameModule
     public function definition(): GameDefinition
     {
         return new GameDefinition(
-            new ModelIdentity('trainer', 'three-hands-and-talon', '2', 2, 'standard-32-v1'),
+            new ModelIdentity('trainer', 'three-hands-and-talon', '1', 1, 'standard-32-v1'),
             'Deal trainer (3 x 10 + 2)',
             new PlayerLimits(3, 3, 3),
             new InputSchema(new Field('hands', 'Number of practice hands', InputType::Integer, default: 1, minimum: 1, maximum: 20)),

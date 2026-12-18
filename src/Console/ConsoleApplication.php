@@ -111,7 +111,7 @@ final class ConsoleApplication
             $options = Arguments::options($arguments);
             $viewer = Arguments::viewer($options, true);
             if (!isset($options['revision'])) {
-                throw new InvalidArgumentException('Supply the displayed state version with --revision=N.');
+                throw new InvalidArgumentException('Supply the displayed state revision with --revision=N.');
             }
             $revision = Arguments::integer($options['revision']);
             unset($options['revision']);

@@ -77,11 +77,11 @@ final class GameRegistry
     public function restore(array $snapshot): Session
     {
         Validate::keys($snapshot, ['version', 'model', 'setup', 'revision', 'random', 'state']);
-        if ($snapshot['version'] !== 2 || !is_int($snapshot['revision']) || $snapshot['revision'] < 0
+        if ($snapshot['version'] !== Session::SNAPSHOT_VERSION || !is_int($snapshot['revision']) || $snapshot['revision'] < 0
             || !is_array($snapshot['model']) || !is_array($snapshot['setup'])
             || !is_array($snapshot['random']) || !is_array($snapshot['state'])
         ) {
-            throw new InvalidArgumentException('Invalid session checkpoint; version 2 is required.');
+            throw new InvalidArgumentException('Invalid session checkpoint.');
         }
         $identity = ModelIdentity::fromArray($snapshot['model']);
         $definition = $this->definition($identity->id);

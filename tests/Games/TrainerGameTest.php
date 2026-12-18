@@ -149,11 +149,10 @@ final class TrainerGameTest extends TestCase
             [['aborted' => 1]], [['paused' => true, 'aborted' => true]], [['deal' => null]], [['unexpected' => true]]];
     }
 
-    public function testLegacyDeckStateCannotAllocateNewIdentitiesDuringRestore(): void
+    public function testRestoreRequiresSavedPhysicalIdentities(): void
     {
         $registry = $this->registry();
         $snapshot = $registry->start('trainer')->snapshot();
-        $snapshot['state']['deal']['deck']['version'] = 1;
         unset($snapshot['state']['deal']['deck']['physical_ids'], $snapshot['state']['deal']['deck']['next_id']);
         $this->expectException(InvalidArgumentException::class);
         $registry->restore($snapshot);

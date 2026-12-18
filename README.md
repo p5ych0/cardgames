@@ -145,11 +145,10 @@ previous checkpoint intact. Locks serialize cooperating local processes; they ar
 not a distributed locking mechanism. Atomic replacement does not guarantee
 durability after a power failure.
 
-Session checkpoints use envelope version **2**. They include the model ID,
-ruleset and catalog versions, model state schema, setup, roster, revision and
-random-stream state. Incompatible identities and older envelopes are rejected
-without rewriting them. This new project supplies no checkpoint migrations;
-create a new session under a new name to use the current protocol.
+Session checkpoints start at format **1**. They include model identity, ruleset
+and catalog identifiers, state schema, setup, roster, revision and random-stream
+state. These fields are validated against the registered model. The per-command
+revision is a concurrency counter, independent of the checkpoint format number.
 
 ## Add a game
 
@@ -164,8 +163,11 @@ Shared code under `src/` contains no trainer-specific rules. The
 - `Game::view(Viewer)` supplies only that viewer's information and available
   actions. `Game::act(GameCommand)` enforces the model's phase, actor and rules.
 - `GameView` distinguishes active, waiting, paused, finished and aborted states.
-  Scores use exact integer/fraction components; results can name teams, shared
-  winners, losers, tied ranks and separate awards. The host never infers winners.
+  Scores use exact integer/fraction components at any stage: provisional turn
+  scores, settled rounds, running totals and final adjustments. Models decide the
+  formulas, timing, visibility, ranking and tie breaks. The host does not add score
+  rows together or infer winners. Results can name teams, shared winners, losers,
+  tied ranks and separate awards.
 - `Session::act()` checks membership and revision, normalizes typed arguments and
   commits validated state plus randomness together. Failed actions discard their
   candidate state. `JsonSessionStore::update()` adds the file transaction.
@@ -177,6 +179,9 @@ CardDeck supports custom catalogs, repeated/mixed packs, custom shufflers and
 in-game additions or transfers. Models own dealing order, zones, cross-deck
 ownership checks and any effects or metadata. The conformance fixtures under
 `tests/Fixtures/` exercise these combinations; they are tests, not bundled games.
+The [custom-scoring example](docs/ADDING-A-GAME.md#custom-rules-and-intermediate-scoring)
+proves separate turn, round and final calculations, accumulated totals and a
+model-defined lowest-score winner through the same host.
 
 The CLI handles sequential input and serialized private commitments. Models
 requiring real-time input or automatic timers must declare capabilities this
@@ -195,9 +200,9 @@ Validated with PHP 8.5.11, PHPUnit 13.5.4 and PCOV 1.0.12:
 
 | Check | Result |
 | --- | --- |
-| PHPUnit | 296 tests, 711 assertions |
+| PHPUnit | 309 tests, 780 assertions |
 | Failures / errors / skipped | 0 / 0 / 0 |
-| Backend rules | 70 PHP files, 0 violations |
+| Backend rules | 74 PHP files, 0 violations |
 | Line coverage | 97.02% (683/704) |
 
 Both commands run through Docker Compose without modifying the source tree or
@@ -205,7 +210,7 @@ installing host dependencies. Checks include platform and Composer validation,
 PHP syntax, the backend rules and their mutation fixtures, PHPUnit and CLI
 integration across separate processes. Tests cover actor-specific hidden views, typed prompts, team interrupts, private
 commitments, pause and round boundaries, custom cards, transfers, exact fractions,
-future shuffles, incompatible saves, transactional rollback and concurrent stale
+future shuffles, invalid saves, staged custom scoring, transactional rollback and concurrent stale
 commands. Private-storage checks also exercise permissions and link rejection.
 
 The rules require strict types, typed parameters/properties/returns, explicit

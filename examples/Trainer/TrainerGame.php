@@ -109,7 +109,7 @@ final class TrainerGame implements Game
     {
         Validate::keys($state, ['hand_number', 'paused', 'aborted', 'deal']);
         if (!is_int($state['hand_number']) || !is_bool($state['paused']) || !is_bool($state['aborted'])
-            || !is_array($state['deal']) || ($state['deal']['deck']['version'] ?? null) !== 2) {
+            || !is_array($state['deal']) || !isset($state['deal']['deck']['physical_ids'], $state['deal']['deck']['next_id'])) {
             throw new InvalidArgumentException('Invalid trainer checkpoint.');
         }
 

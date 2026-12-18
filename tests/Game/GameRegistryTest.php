@@ -17,6 +17,19 @@ use PHPUnit\Framework\TestCase;
 
 final class GameRegistryTest extends TestCase
 {
+    public function testInitialCheckpointAndTrainerIdentityStartAtOne(): void
+    {
+        $registry = new GameRegistry([new TrainerModule()]);
+        $session = $registry->start('trainer');
+        self::assertSame(1, $session->snapshot()['version']);
+        self::assertSame('1', $session->snapshot()['model']['rules_version']);
+        self::assertSame(1, $session->snapshot()['model']['state_version']);
+        $session->act(new GameCommand('p1', 'deal', 0));
+        self::assertSame(1, $session->revision());
+        self::assertSame(1, $session->snapshot()['version']);
+        self::assertSame($session->snapshot(), $registry->restore($session->snapshot())->snapshot());
+    }
+
     public function testModulesHaveIndependentStateAndCanResume(): void
     {
         $registry = new GameRegistry([new TrainerModule(), new CounterModule()]);
@@ -114,7 +127,7 @@ final class GameRegistryTest extends TestCase
     public static function invalidSnapshots(): array
     {
         $valid = (new GameRegistry([new CounterModule()]))->start('counter')->snapshot();
-        $cases = [[[]], [array_replace($valid, ['version' => 1])], [$valid + ['class' => 'ArbitraryClass']],
+        $cases = [[[]], [array_replace($valid, ['version' => 999])], [$valid + ['class' => 'ArbitraryClass']],
             [array_replace($valid, ['state' => []])], [array_replace($valid, ['state' => 'bad'])],
             [array_replace($valid, ['model' => null])], [array_replace($valid, ['revision' => -1])],
             [array_replace($valid, ['revision' => '0'])], [array_replace($valid, ['setup' => 'bad'])],
