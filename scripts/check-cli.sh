@@ -6,7 +6,7 @@ state=$(mktemp -d)
 trap 'rm -rf -- "$state"' EXIT
 export CARDGAMES_STATE_DIR=$state
 php bin/cardgames.php info trainer >"$state/info.out"
-php bin/cardgames.php new smoke --hands=2 --as=p2 >"$state/new.out"
+php bin/cardgames.php new smoke --game=trainer --hands=2 --as=p2 >"$state/new.out"
 printf 'wrong\n1\nq\n' | php bin/cardgames.php play smoke --as=p2 >"$state/play.out"
 php bin/cardgames.php show smoke >"$state/public.out"
 php bin/cardgames.php show smoke --as=p2 >"$state/resume.out"
@@ -30,9 +30,33 @@ if php bin/cardgames.php act smoke finish --as=p3 --revision=5 >"$state/retry.ou
     echo 'A repeated command must not apply twice.' >&2
     exit 1
 fi
-if php bin/cardgames.php new smoke >"$state/duplicate.out" 2>&1; then
+if php bin/cardgames.php new smoke --game=trainer >"$state/duplicate.out" 2>&1; then
     echo 'Duplicate sessions must not overwrite existing progress.' >&2
     exit 1
 fi
 cmp "$state/before.json" "$state/smoke.json"
+for model in durak durak-transfer preferans-sochi preferans-leningrad holdem ochko blackjack; do
+    php bin/cardgames.php info "$model" >"$state/$model-info.out"
+    php bin/cardgames.php new "model-$model" --game="$model" --hands=1 >"$state/$model-new.out"
+    php bin/cardgames.php show "model-$model" --as=p1 >"$state/$model-view.out"
+done
+php bin/cardgames.php act model-holdem fold --as=p1 --revision=0 >"$state/poker-finish.out"
+php bin/cardgames.php act model-ochko bet --as=p2 --revision=0 --amount=1 >"$state/ochko-bet.out"
+php bin/cardgames.php act model-blackjack bet --as=p1 --revision=0 --amount=1 >"$state/blackjack-bet.out"
+for model in preferans-sochi preferans-leningrad; do
+    php bin/cardgames.php act "model-$model" pass --as=p1 --revision=0 >"$state/$model-first.out"
+    php bin/cardgames.php act "model-$model" pass --as=p2 --revision=1 >"$state/$model-second.out"
+    php bin/cardgames.php act "model-$model" pass --as=p3 --revision=2 >"$state/$model-raspasy.out"
+done
+php -r '
+$directory = getenv("CARDGAMES_STATE_DIR");
+if (!str_contains(file_get_contents($directory . "/poker-finish.out"), "Status: finished")) { exit(1); }
+foreach (["preferans-sochi", "preferans-leningrad"] as $model) {
+    if (!str_contains(file_get_contents($directory . "/" . $model . "-raspasy.out"), "Contract: raspasy")) { exit(1); }
+}
+foreach (glob($directory . "/*-view.out") as $path) {
+    if (str_contains(file_get_contents($path), "physical_ids")) { exit(1); }
+}
+'
+echo 'Bundled games CLI integration passed: discovery, setup, persistence, betting and both Preferans auctions.'
 echo 'CLI integration passed: actor views, detach, pause/resume, later shuffle, completion and duplicate protection.'

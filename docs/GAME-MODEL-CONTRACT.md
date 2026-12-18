@@ -246,9 +246,13 @@ not launch bots. `--as` is trusted local actor selection, not authentication.
    boundaries, custom per-round shuffle strategies, additions/transfers and
    ownership checks, staged custom scoring and exact components, later reshuffles, stale/repeated
    commands, rollback, checkpoint limits and concurrent local file updates.
-4. **Additional adapters and complete games remain separate work.** Reaction-speed
+4. **Seven bundled profiles have executable rules and scoring.** See the
+   [game guide](BUNDLED-GAMES.md) for Durak, Preferans, Holdem, Ochko and Blackjack
+   variants and their explicit limitations. [Chip and dice composition](COMPOSING-RESOURCES.md)
+   also passes through the same transactional host.
+5. **Additional adapters remain separate work.** Reaction-speed
    transport, authenticated remote players, automatic bots/timers, public replay,
-   tournament aggregation and family-specific rule helpers need their own explicit
+   tournament aggregation and additional game families need their own explicit
    interfaces and tests. Neither the fixtures nor a coverage figure imply that all
    surveyed games or their regional variants are implemented.
 

@@ -28,6 +28,7 @@
     "autoload": {
         "psr-4": {
             "P5ych0\\CardGames\\": "src/",
+            "P5ych0\\CardGames\\Games\\": "games/",
             "P5ych0\\CardGames\\Examples\\Trainer\\": "examples/Trainer/"
         }
     },
@@ -37,7 +38,7 @@
         }
     },
     "scripts": {
-        "lint": "find src tests bin scripts examples config -type f -name '*.php' -print0 | xargs -0 -n 1 php -l",
+        "lint": "find src tests bin scripts examples games config -type f -name '*.php' -print0 | xargs -0 -n 1 php -l",
         "rules": "@php scripts/rules.php",
         "rules:self-test": "@php scripts/check-rules.php",
         "test": "phpunit --configuration phpunit.xml",

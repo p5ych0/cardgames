@@ -78,7 +78,7 @@ PHP, $withoutImport), 'Missing import for LogicException'],
 ];
 $directory = sys_get_temp_dir() . '/cardgames-rules-' . bin2hex(random_bytes(8));
 mkdir($directory);
-foreach (['src', 'tests', 'bin', 'scripts', 'examples', 'config'] as $folder) {
+foreach (['src', 'tests', 'bin', 'scripts', 'examples', 'games', 'config'] as $folder) {
     mkdir($directory . '/' . $folder);
 }
 // Each mutation is parsed in a disposable tree; the actual project stays untouched.
@@ -124,7 +124,7 @@ PHP);
             unlink($directory . '/' . $path);
         }
     }
-    foreach (['src', 'tests', 'bin', 'scripts', 'examples', 'config'] as $folder) {
+    foreach (['src', 'tests', 'bin', 'scripts', 'examples', 'games', 'config'] as $folder) {
         rmdir($directory . '/' . $folder);
     }
     rmdir($directory);

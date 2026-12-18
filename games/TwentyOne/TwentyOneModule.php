@@ -1,0 +1,115 @@
+<?php
+
+declare(strict_types=1);
+
+namespace P5ych0\CardGames\Games\TwentyOne;
+
+use InvalidArgumentException;
+use P5ych0\CardGames\Game\Game;
+use P5ych0\CardGames\Game\GameDefinition;
+use P5ych0\CardGames\Game\GameModule;
+use P5ych0\CardGames\Game\GameSetup;
+use P5ych0\CardGames\Game\ModelIdentity;
+use P5ych0\CardGames\Game\PlayerLimits;
+use P5ych0\CardGames\Games\Common\CardTable;
+use P5ych0\CardGames\Games\Common\Cards;
+use P5ych0\CardGames\Games\Common\Seats;
+use P5ych0\CardGames\Games\Common\State;
+use P5ych0\CardGames\Input\Field;
+use P5ych0\CardGames\Input\InputSchema;
+use P5ych0\CardGames\Input\InputType;
+use P5ych0\CardGames\Runtime\GameServices;
+
+final readonly class TwentyOneModule implements GameModule
+{
+    public function __construct(private bool $blackjack = false)
+    {
+    }
+
+    public function definition(): GameDefinition
+    {
+        $options = [new Field('stack', 'Initial chips per player', InputType::Integer, default: 1000, minimum: 2, maximum: 1000000),
+            new Field('hands', 'Number of rounds', InputType::Integer, default: 10, minimum: 1, maximum: 50),
+            new Field('min-bet', 'Minimum whole-chip stake', InputType::Integer, default: 1, minimum: 1, maximum: 10000),
+            new Field('max-bet', 'Maximum whole-chip stake', InputType::Integer, default: 100, minimum: 1, maximum: 100000)];
+        if ($this->blackjack) {
+            array_push($options,
+                new Field('bank', 'Finite house capital in chips', InputType::Integer, default: 100000, minimum: 2, maximum: 10000000),
+                new Field('decks', 'Packs in the shoe', InputType::Integer, default: 6, minimum: 1, maximum: 8),
+                new Field('hit-soft-17', 'Dealer hits soft 17', InputType::Boolean, default: false),
+                new Field('max-split-hands', 'Maximum hands per player', InputType::Integer, default: 4, minimum: 1, maximum: 4),
+                new Field('double-after-split', 'Allow doubling after splitting', InputType::Boolean, default: true),
+                new Field('split-tens', 'Split different ten-value ranks', InputType::Boolean, default: true),
+                new Field('surrender', 'Allow late surrender', InputType::Boolean, default: true),
+                new Field('insurance', 'Offer half-stake insurance against an ace', InputType::Boolean, default: true),
+            );
+        } else {
+            array_push($options,
+                new Field('ace-low', 'Treat a busting ace as one', InputType::Boolean, default: false),
+                new Field('golden-aces', 'Two aces win immediately', InputType::Boolean, default: true),
+                new Field('instant-21', 'Player 21 wins before the bank draws', InputType::Boolean, default: true),
+                new Field('ties', 'Equal totals', InputType::Choice, default: 'bank', choices: ['bank' => 'Bank wins', 'push' => 'Return stake']),
+                new Field('rotate-bank', 'Rotate the human banker after every round', InputType::Boolean, default: true),
+            );
+        }
+
+        return new GameDefinition(new ModelIdentity($this->blackjack ? 'blackjack' : 'ochko', 'banked-twenty-one', '1', 1,
+            $this->blackjack ? 'standard-52-shoe' : 'standard-36'), $this->blackjack ? 'Blackjack' : 'Ochko (21)',
+            $this->blackjack ? new PlayerLimits(1, 7, 1) : new PlayerLimits(2, 6, 2), new InputSchema(...$options), [
+                'Cards' => $this->blackjack ? '52-card packs; faces 10; ace 1/11. Two cards initially.' : '36 cards; J=2, Q=3, K=4, ace=11 by default. One card initially.',
+                'Bank' => $this->blackjack ? 'Automatic house, US hole-card peek, configurable soft 17.' : 'First seat banks initially; human bank draws after the other players.',
+                'Stakes' => 'Virtual chips only. Every stake reserves bank liability. Balances use exact half-chip units.',
+                'Payouts' => $this->blackjack ? 'Blackjack 3:2, normal win 1:1, tie pushes, insurance 2:1, late surrender loses half.' : 'Wins pay 1:1; golden aces, immediate 21 and ties are explicit table options.',
+                'Splits' => $this->blackjack ? 'Up to the configured hand count; split aces receive one card, cannot resplit, and cannot make blackjack.' : 'No splitting, doubling or insurance.',
+                'Continuation' => 'Each round reuses and reshuffles the physical pack/shoe. Stop at the round limit or insufficient bank/player funds.',
+            ]);
+    }
+
+    public function validateSetup(GameSetup $setup): void
+    {
+        $this->definition()->players->requireCount(count($setup->players));
+        $this->definition()->options->normalize($setup->options, false);
+        $o = $setup->options;
+        if ($o['min-bet'] > $o['max-bet'] || $o['min-bet'] > $o['stack']
+            || ($this->blackjack && (2 * $o['bank'] < 3 * $o['min-bet']
+                || 340 * $o['decks'] <= 31 * (count($setup->players) * $o['max-split-hands'] + 1)))
+        ) {
+            throw new InvalidArgumentException('Invalid stakes or insufficient shoe capacity for the table and split limit.');
+        }
+    }
+
+    public function start(GameSetup $setup, GameServices $services): Game
+    {
+        $table = CardTable::create($this->cards($setup), $this->zones($setup), $services->random);
+        $game = new TwentyOneGame($setup, $services, $table, BankingState::initial($setup, $this->blackjack));
+        BankingPlay::round($game, false);
+
+        return $game;
+    }
+
+    public function restore(GameSetup $setup, array $state, GameServices $services): Game
+    {
+        State::shape($state, ['table' => [], 'state' => []]);
+        $game = new TwentyOneGame($setup, $services, CardTable::restore($state['table'], $this->cards($setup), $this->zones($setup)), $state['state']);
+        BankingState::validate($game, $this->blackjack);
+
+        return $game;
+    }
+
+    private function cards(GameSetup $setup): array
+    {
+        return Cards::pack($this->blackjack ? 52 : 36, $this->blackjack ? $setup->options['decks'] : 1);
+    }
+
+    private function zones(GameSetup $setup): array
+    {
+        $zones = ['dealer'];
+        foreach (Seats::ids($setup) as $id) {
+            for ($index = 0; $index < ($setup->options['max-split-hands'] ?? 1); ++$index) {
+                $zones[] = Seats::hand($id) . '-' . $index;
+            }
+        }
+
+        return $zones;
+    }
+}

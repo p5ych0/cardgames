@@ -40,6 +40,11 @@ interrupt windows, hidden commitments, unequal dealing and cooperative results.
 
 ## Participants, phases and results
 
+For production examples beyond the trainer, see the modules under `games/` and
+the [bundled profile guide](BUNDLED-GAMES.md). The
+[resource composition guide](COMPOSING-RESOURCES.md) covers cards, chips, dice and
+adapters for independently packaged components.
+
 `GameSetup` carries an ordered roster of immutable `Player` values and typed
 options. IDs are stable throughout the session; names, controller labels and
 optional team IDs are metadata. The host does not execute a controller or infer

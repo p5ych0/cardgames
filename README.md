@@ -9,7 +9,14 @@ A terminal host for supplied game models, powered by
 provides typed input, actor-specific views, transactional commands and private
 session storage. Game models can live in separate Composer packages.
 
-The bundled **deal trainer** uses 32 cards, three hands of ten and a two-card
+Seven playable profiles are included: **throw-in Durak**, **transfer Durak**,
+**Sochi Preferans**, **Leningrad Preferans**, **No-Limit Texas Holdem**,
+**Ochko (36-card 21)** and **Blackjack**. Each supplies its own rules, legal
+actions, private views, intermediate scores and final results. See
+[bundled game rules and options](docs/BUNDLED-GAMES.md) for the exact table
+conventions, supported modifications and command examples.
+
+The additional **deal trainer** uses 32 cards, three hands of ten and a two-card
 talon. Practice one or several hands, deal round by round, pause, resume and
 shuffle the next hand. The trainer counts progress; it is not a complete
 competitive card game.
@@ -19,8 +26,13 @@ player constraints, setup and action inputs, participants, lifecycle, scoring,
 results, compatibility, randomness and time. Contrasting test models exercise
 team interrupts and cooperative hidden selections with custom cards and multiple
 packs. The [survey of card-game families](docs/CARD-GAME-SURVEY.md) records the
-requirements behind these boundaries. Complete implementations of those games,
-network multiplayer and reaction-speed input are not included.
+requirements behind these boundaries. Only the documented bundled profiles are
+implemented; the survey is not a list of available games. Network multiplayer
+and reaction-speed input are not included.
+
+Optional [chip and dice components](docs/COMPOSING-RESOURCES.md) let custom models
+combine cards, integer resources and numeric or symbol dice in the same
+checkpointed transaction. No additional Composer dependency is required.
 
 ## Requirements
 
@@ -63,7 +75,7 @@ clock or invoke a game action. Reconnect with the same `play` command.
 that player's information. For a fresh session, individual commands look like:
 
 ```bash
-bash scripts/play.sh new scripted --hands=2
+bash scripts/play.sh new scripted --game=trainer --hands=2
 bash scripts/play.sh show scripted --as=p2
 bash scripts/play.sh act scripted deal --as=p2 --revision=0
 bash scripts/play.sh act scripted finish --as=p2 --revision=1
@@ -84,11 +96,27 @@ For native execution:
 
 ```bash
 composer install --no-dev
-php bin/cardgames.php new practice --hands=2 --as=p1
+php bin/cardgames.php new practice --game=trainer --hands=2 --as=p1
 php bin/cardgames.php play practice --as=p1
 ```
 
 ## Commands
+
+The supplied registry contains multiple models, so new sessions require
+`--game=ID`. For example:
+
+```bash
+bash scripts/play.sh new duel --game=durak-transfer --players=2 --hands=3
+bash scripts/play.sh new table --game=preferans-sochi --players=3 --pool=20
+bash scripts/play.sh new poker --game=holdem --players=4 --stack=1000 --small-blind=5 --big-blind=10
+bash scripts/play.sh new twentyone --game=ochko --players=3
+bash scripts/play.sh new casino --game=blackjack --players=1 --decks=6
+```
+
+Use `show NAME` to read the public state and `To act` seat. Then use
+`play NAME --as=pN` for that participant. In open Preferans defence, the acting
+whister can control a different participant's hand; the view identifies both.
+All stakes and balances are virtual game chips.
 
 | Command | Purpose |
 | --- | --- |
@@ -134,7 +162,7 @@ permissions are rejected, not silently changed. For example:
 ```bash
 mkdir -m 700 "$HOME/cardgames-sessions"
 export CARDGAMES_STATE_DIR="$HOME/cardgames-sessions"
-bash scripts/play.sh new evening --as=p3
+bash scripts/play.sh new evening --game=trainer --as=p3
 bash scripts/play.sh play evening --as=p3
 ```
 
@@ -153,7 +181,8 @@ revision is a concurrency counter, independent of the checkpoint format number.
 ## Add a game
 
 Register trusted `GameModule` objects in [config/games.php](config/games.php).
-Shared code under `src/` contains no trainer-specific rules. The
+Shared code under `src/` contains no rules for a particular card game. Bundled
+models live under `games/`; the trainer lives under `examples/Trainer/`. The
 [module guide](docs/ADDING-A-GAME.md) covers the signatures and examples; the
 [contract](docs/GAME-MODEL-CONTRACT.md) specifies ownership and limitations.
 
@@ -174,6 +203,11 @@ Shared code under `src/` contains no trainer-specific rules. The
 - `GameServices` supplies an injectable clock and a checkpointed private random
   stream. `StreamShuffle` connects it to CardDeck for later shuffles as well as
   the initial deal. Restore is required to consume no randomness.
+
+`ChipLedger` transfers a conserved supply of integer game units between explicit
+accounts. `Dice` uses the supplied session stream. The
+[composition guide](docs/COMPOSING-RESOURCES.md) describes using them together
+and adapting external packages without bypassing session transactions.
 
 CardDeck supports custom catalogs, repeated/mixed packs, custom shufflers and
 in-game additions or transfers. Models own dealing order, zones, cross-deck
@@ -200,10 +234,10 @@ Validated with PHP 8.5.11, PHPUnit 13.5.4 and PCOV 1.0.12:
 
 | Check | Result |
 | --- | --- |
-| PHPUnit | 309 tests, 780 assertions |
+| PHPUnit | 381 tests, 1442 assertions |
 | Failures / errors / skipped | 0 / 0 / 0 |
-| Backend rules | 74 PHP files, 0 violations |
-| Line coverage | 97.02% (683/704) |
+| Backend rules | 121 PHP files, 0 violations |
+| Line coverage | 97.84% (2451/2505) |
 
 Both commands run through Docker Compose without modifying the source tree or
 installing host dependencies. Checks include platform and Composer validation,
@@ -212,6 +246,9 @@ integration across separate processes. Tests cover actor-specific hidden views, 
 commitments, pause and round boundaries, custom cards, transfers, exact fractions,
 future shuffles, invalid saves, staged custom scoring, transactional rollback and concurrent stale
 commands. Private-storage checks also exercise permissions and link rejection.
+Bundled-game tests exercise complete matches, Durak transfer capacity, Preferans
+auction/whist variants and zero-sum ledgers, poker hand evaluation and side pots,
+blackjack insurance/splits/doubles/surrender, and shared cards/dice/chips rollback.
 
 The rules require strict types, typed parameters/properties/returns, explicit
 class imports, strict comparisons and PHP files of at most 300 lines. The
