@@ -4,14 +4,17 @@ declare(strict_types=1);
 
 namespace P5ych0\CardGames\Game;
 
+use P5ych0\CardGames\Runtime\GameServices;
+
 interface GameModule
 {
-    public function id(): string;
+    public function definition(): GameDefinition;
 
-    public function title(): string;
+    /** Reject invalid configuration before consuming randomness or creating state. */
+    public function validateSetup(GameSetup $setup): void;
 
-    /** @param array<string, string> $options */
-    public function start(array $options = []): Game;
+    public function start(GameSetup $setup, GameServices $services): Game;
 
-    public function restore(array $state): Game;
+    /** Reconstruction must not consume randomness or advance time-dependent state. */
+    public function restore(GameSetup $setup, array $state, GameServices $services): Game;
 }

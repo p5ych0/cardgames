@@ -20,7 +20,7 @@ abstract class FilesystemTestCase extends TestCase
     protected function setUp(): void
     {
         $this->directory = sys_get_temp_dir() . '/cardgames-tests-' . bin2hex(random_bytes(8));
-        $this->registry = new GameRegistry(new TrainerModule());
+        $this->registry = new GameRegistry([new TrainerModule()]);
         $this->store = new JsonSessionStore($this->directory, $this->registry);
     }
 

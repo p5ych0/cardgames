@@ -4,30 +4,75 @@ declare(strict_types=1);
 
 namespace P5ych0\CardGames\Game;
 
+use DomainException;
+use P5ych0\CardGames\Runtime\GameServices;
+use RuntimeException;
+
 final class Session
 {
-    public function __construct(public readonly string $gameId, private readonly Game $game)
-    {
+    public readonly string $gameId;
+
+    /** Instances are constructed by GameRegistry after identity/setup validation. */
+    public function __construct(
+        private readonly GameModule $module,
+        public readonly GameDefinition $definition,
+        public readonly GameSetup $setup,
+        private GameServices $services,
+        private Game $game,
+        private int $revision = 0,
+    ) {
+        $this->gameId = $definition->identity->id;
     }
 
     private function __clone(): void
     {
     }
 
-    public function view(): GameView
+    public function revision(): int
     {
-        return $this->game->view();
+        return $this->revision;
     }
 
-    /** @param array<string, string> $arguments */
-    public function act(string $action, array $arguments = []): void
+    public function view(Viewer $viewer): GameView
     {
-        $this->game->act($action, $arguments);
+        if ($viewer->playerId !== null) {
+            $this->setup->player($viewer->playerId);
+        }
+        // Projections cannot advance the saved game or its random stream.
+        $copy = GameRestorer::restore($this->module, $this->setup, $this->game->snapshot(), $this->services->copy());
+        $view = $copy->view($viewer);
+        if ($viewer->playerId === null && $view->actions !== []) {
+            throw new DomainException('Spectator views cannot offer player actions.');
+        }
+
+        return $view;
     }
 
-    /** One coherent private checkpoint for every deck and every piece of game state. */
+    public function act(GameCommand $command): void
+    {
+        if ($command->expectedRevision !== $this->revision) {
+            throw new DomainException('The session changed. Read the current view before submitting another command.');
+        }
+        if ($this->revision === PHP_INT_MAX) {
+            throw new RuntimeException('The session revision limit has been reached.');
+        }
+        $this->setup->player($command->actor);
+        $action = $this->view(new Viewer($command->actor))->action($command->action);
+        $arguments = $action->input->normalize($command->arguments);
+        $services = $this->services->copy();
+        $candidate = GameRestorer::restore($this->module, $this->setup, $this->game->snapshot(), $services);
+        $candidate->act(new GameCommand($command->actor, $command->action, $command->expectedRevision, $arguments));
+        // Validate the new state before committing either it or its random stream.
+        $validatedServices = $services->copy();
+        $validated = GameRestorer::restore($this->module, $this->setup, $candidate->snapshot(), $validatedServices);
+        $this->game = $validated;
+        $this->services = $validatedServices;
+        ++$this->revision;
+    }
+
     public function snapshot(): array
     {
-        return ['version' => 1, 'game' => $this->gameId, 'state' => $this->game->snapshot()];
+        return ['version' => 2, 'model' => $this->definition->identity->toArray(), 'setup' => $this->setup->toArray(),
+            'revision' => $this->revision, 'random' => $this->services->random->snapshot(), 'state' => $this->game->snapshot()];
     }
 }

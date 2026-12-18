@@ -8,6 +8,11 @@ use InvalidArgumentException;
 use JsonException;
 use P5ych0\CardGames\Game\Game;
 use P5ych0\CardGames\Game\Session;
+use P5ych0\CardGames\Game\GameSetup;
+use P5ych0\CardGames\Examples\Trainer\TrainerModule;
+use P5ych0\CardGames\Runtime\GameServices;
+use P5ych0\CardGames\Runtime\RandomStream;
+use P5ych0\CardGames\Runtime\SystemClock;
 use P5ych0\CardGames\Tests\Support\FilesystemTestCase;
 use PHPUnit\Framework\Attributes\DataProvider;
 
@@ -19,7 +24,8 @@ final class CheckpointEncodingTest extends FilesystemTestCase
         $game = $this->createStub(Game::class);
         $game->method('snapshot')->willReturn($state);
         try {
-            $this->store->create('saved', new Session('trainer', $game));
+            $this->store->create('saved', new Session(new TrainerModule(), (new TrainerModule())->definition(),
+                GameSetup::numbered(3, ['hands' => 1]), new GameServices(RandomStream::seeded('encoding'), new SystemClock()), $game));
             self::fail('Unreadable state was committed.');
         } catch (InvalidArgumentException | JsonException) {
             self::assertFileDoesNotExist($this->directory . '/saved.json');

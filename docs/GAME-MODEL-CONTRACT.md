@@ -1,9 +1,9 @@
-# Game model contract and implementation gaps
+# Game model contract
 
-Status: architecture specification and gap assessment, checked on 2026-12-17.
-The current executable extension points are `GameModule` and `Game`; several
-requirements below still need explicit typed contracts and conformance tests.
-They are not implemented merely because an arbitrary array could contain them.
+Status: executable model protocol, implemented and checked on 2026-12-18.
+The architecture requirements below are backed by typed contracts and contrasting
+conformance fixtures. Remaining adapter and application capabilities are explicit
+in the implementation audit; they are not implied by arbitrary snapshot fields.
 
 ## Ownership boundary
 
@@ -29,7 +29,7 @@ This diagram describes responsibilities, not additional implemented classes.
 | Deliver a command to the current state | Decide dealing, bidding, turn/phase transitions, effects and legal moves |
 | Render only the model's public projection | Decide which cards, roles and facts the viewer may know |
 | Atomically persist one coherent session | Describe all private state and validate its domain invariants on restore |
-| Deliver configured time/randomness services when supported | Decide when time or randomness matters and what its outcomes mean |
+| Deliver injected clock and checkpointed randomness services | Decide when time or randomness matters and what its outcomes mean |
 | Display results and continuation choices | Calculate scores, decide completion, permitted continuation and winners/losers |
 
 The host must not assume conventional suits, a fixed rank order, one deck, equal
@@ -169,46 +169,79 @@ claim to support reaction-speed games just because their snapshots serialize.
 
 | Requirement | Current evidence | Status |
 | --- | --- | --- |
-| Host accepts supplied model objects | [GameRegistry::__construct()](../src/Game/GameRegistry.php), [GameModule::start()/restore()](../src/Game/GameModule.php), [config/games.php](../config/games.php) | Implemented; no game ID or trainer option is hard-coded in the shared console |
-| Concrete game rules outside the host | [TrainerGame::act()](../examples/Trainer/TrainerGame.php) | Implemented for the demonstration only |
-| Model-specific setup and actions | [Game::act()](../src/Game/Game.php) and [GameModule::start()](../src/Game/GameModule.php) accept argument arrays | Executable hook exists; no typed discovery/schema contract |
-| Minimum/maximum and exact allowed player counts | Trainer validates its selected seat and uses its own fixed three-seat setup | No shared model descriptor, roster or setup validation contract yet |
-| Custom cards, combined packs, additions and transfers | CardDeck public primitives are available to a supplied model | Library capability; no complete game-model conformance fixture exercises all of it here |
-| Explicit actor and viewer context | [Game::view()/act()](../src/Game/Game.php) have no viewer/actor parameters | Missing; a trainer's selected seat is not a multiplayer identity model |
-| Parameterized interactive decisions | [ConsoleApplication::execute()](../src/Console/ConsoleApplication.php) accepts named options; [InteractiveRunner::play()](../src/Console/InteractiveRunner.php) selects a zero-argument action | Missing generic interactive input schema and prompts |
-| Pause, continuation and several completion boundaries | [GameView::$complete](../src/Game/GameView.php); terminal quit retains the checkpoint | Only transport persistence exists; no shared lifecycle contract |
-| Structured scoring and final result | [GameView::$lines](../src/Game/GameView.php) can display arbitrary text | Missing typed score/result contract and validation |
-| Private persistence and concurrent file writers | [JsonSessionStore::update()](../src/Storage/JsonSessionStore.php) locks, reloads and replaces one checkpoint | Implemented for one local session; not cross-session transactions or stale-command detection |
-| Ruleset compatibility | [Session::snapshot()](../src/Game/Session.php) records envelope version, game ID and private state | Missing explicit ruleset/catalog identity and a compatibility check |
-| Future randomness, timers and replay | The trainer restores its already-shuffled deal | No generic random-state, clock, event/replay or deadline contract |
-| Concurrent or real-time input | Sequential terminal loop | Unsupported by this adapter |
+| Supplied model objects; rules outside the host | `GameRegistry::__construct()`, [GameModule](../src/Game/GameModule.php), [config/games.php](../config/games.php) | Implemented; the shared console has no trainer-specific ID or options |
+| Discoverable identity and setup | [GameDefinition](../src/Game/GameDefinition.php), [ModelIdentity](../src/Game/ModelIdentity.php), `ConsoleApplication::execute()` (`info`) | Implemented; model, ruleset, rules version, state schema and catalog are distinct |
+| Player limits, exact counts, teams and configuration dependencies | [PlayerLimits](../src/Game/PlayerLimits.php), [GameSetup](../src/Game/GameSetup.php), `GameRegistry::validatedSetup()` | Implemented; model validation precedes random-stream creation; the registered roster is fixed for a session |
+| Custom cards, repeated packs, unequal hands, additions and transfers | [DraftTable::start()/supply()/validate()](../tests/Fixtures/DraftTable.php), [DraftConformanceTest](../tests/Games/DraftConformanceTest.php) | Exercised through CardDeck; models own composition, zones and cross-deck physical uniqueness |
+| Actor, viewer and eligible actions | [GameCommand](../src/Game/GameCommand.php), [Viewer](../src/Game/Viewer.php), `Session::view()/act()` | Implemented; membership and revision are host checks, eligibility and information policy remain model rules |
+| Typed interactive decisions | [InputSchema](../src/Input/InputSchema.php), [Field](../src/Input/Field.php), [ActionPrompt::collect()](../src/Console/ActionPrompt.php) | Implemented: text, integer, boolean, choice, unique multiple choice, bounds and defaults |
+| Interrupts, several eligible actors and private commitments | [CouncilConformanceTest](../tests/Games/CouncilConformanceTest.php), [DraftConformanceTest](../tests/Games/DraftConformanceTest.php) | Implemented through model-defined actions and projections; terminal inputs are serialized |
+| Pause, round continuation and match completion | [GameStatus](../src/Game/GameStatus.php), [TrainerGame::status()/actions()](../examples/Trainer/TrainerGame.php), [TrainerGameTest](../tests/Games/TrainerGameTest.php) | Implemented; detach, pause, hand boundary, final result and abort remain distinct |
+| Structured scores and results | [Score](../src/Game/Score.php), [ScoreValue](../src/Game/ScoreValue.php), [GameResult](../src/Game/GameResult.php) | Implemented: negative/exact fractions, arbitrary subjects, shared results, tied ranks and award pools; no host scoring arithmetic |
+| Private storage, concurrent writers and stale commands | [JsonSessionStore::update()](../src/Storage/JsonSessionStore.php), [Session::act()](../src/Game/Session.php), [ConcurrentStoreTest](../tests/Storage/ConcurrentStoreTest.php) | Implemented for one local session; same-revision concurrent commands have one winner |
+| Failed in-memory actions and projection isolation | [SessionContractTest](../tests/Game/SessionContractTest.php) | Candidate state and random stream are discarded on failure; views operate on detached copies |
+| Compatibility and complete checkpoints | `Session::snapshot()`, [GameRegistry::restore()](../src/Game/GameRegistry.php) | Envelope v2 records identity, roster, options, revision, randomness and model state; incompatible/older saves are rejected without migration |
+| Future random choices and later shuffles | [RandomStream](../src/Runtime/RandomStream.php), [StreamShuffle](../src/Runtime/StreamShuffle.php), `TrainerGameTest::testRoundAndResumePreserveTheExactRemainingDealAndLaterShuffle()` | Implemented private versioned stream; future gameplay is reproducible when all external outcomes and identities are also recorded |
+| Injected time and model deadlines | [Clock](../src/Runtime/Clock.php), [GameServices](../src/Runtime/GameServices.php), `CouncilConformanceTest::testDeadlineSurvivesRestoreWithoutHostSchedulingOrAutomaticPause()` | Clock and persisted deadlines demonstrated; no automatic scheduler |
+| Real-time/network input, authentication, automatic bots and public replay | `InteractiveRunner::CAPABILITIES`, [GameDefinition::requireCapabilities()](../src/Game/GameDefinition.php) | Unsupported by this adapter; required capabilities are checked before creating or playing a session |
 
-The counter fixture proves that routing and persistence accept an unrelated
-model. It does not prove complete support for multiplayer card games. The survey
-identifies design requirements; neither this table nor a high coverage figure
-turns them into implemented features.
+## Transaction and continuation semantics
 
-## Implementation order and acceptance criteria
+The registry normalizes setup, validates roster and model dependencies, then
+creates a random stream. New model state must pass the same restore validation as
+a saved state. `Session::act()` checks the expected revision, actor membership and
+current action schema, restores a detached candidate, applies the action, validates
+its resulting snapshot and commits state plus randomness with one revision
+increment. Failed mutations leave the committed session unchanged. The JSON store
+adds a file lock, reload and atomic replacement around this operation.
 
-1. **Specify and implement the minimum model protocol.** Add a discoverable
-   descriptor, player/setup constraints, explicit actor/viewer context, structured
-   action inputs, lifecycle and result types, and versioned restore validation.
-   Keep conditional rule decisions in the model. Do not build a universal rule
-   interpreter or a mandatory `next_player = (seat + 1) % players` engine.
-2. **Prove the protocol with contrasting models.** In addition to the trainer,
-   use focused conformance fixtures for an asymmetric/team game and a cooperative
-   or simultaneous-choice game with custom cards. Verify two/ four players can
-   be allowed while three is rejected; also verify invalid setup creates no save.
-3. **Test transitions and whole-session recovery.** Cover chosen deal order,
-   unequal hands, card addition/transfer identity, hidden-view projections,
-   interrupts/commitments, round versus match completion, pause/resume policy,
-   exact score components and restoring at every decision boundary. Resume through
-   a later reshuffle, not only immediately after the initial deal. Reject stale
-   or repeated commands according to the model/host protocol.
-4. **Add adapters and shared helpers only when required.** Family-specific
-   trick evaluation, meld logic or bidding helpers can be reused by models.
-   Concurrent clients, clocks and tournament aggregation need their own explicit
-   capability boundaries. They do not belong in the basic terminal input loop.
+A command retry carrying its original revision is rejected. A command deliberately
+resubmitted at a newer revision is a new intent; the host does not keep a request-ID
+receipt log. Private simultaneous commitments are supported as separate serialized
+commands. A stale participant must refresh their view and choose again; the adapter
+does not automatically replay their old decision.
 
-The evidence behind these requirements is in
-[Card game families and host requirements](CARD-GAME-SURVEY.md).
+The host's rollback covers snapshot state and its random stream, not external
+files, network calls, global/static mutation or services with side effects. Models
+must keep projections and restore free of side effects. Restore is explicitly
+checked for random-stream consumption. All private zones, decisions, effects and
+model-owned random state belong in the one model snapshot.
+
+The supplied stream preserves later rule randomness. Existing CardDeck physical
+IDs survive snapshots and transfers. Fresh IDs allocated by `Deck::add()` use
+CardDeck's independent entropy; save them after allocation. Two independently
+branched sessions that add a new card are not promised identical newly allocated
+IDs. Reusing a saved physical pack, as the trainer does, permits exact checkpoint
+comparison through subsequent shuffles. Public replay/event recording is a
+separate capability and must never expose the private random key or hidden stock.
+
+The participant roster is immutable for a session. Models may track active or
+eliminated seats, roles and controller policies within it; admitting entirely new
+participant IDs requires a future explicit host operation. Controller labels do
+not launch bots. `--as` is trusted local actor selection, not authentication.
+
+## Acceptance evidence and next boundary
+
+1. **The minimum typed protocol is implemented.** Descriptor, roster/setup,
+   actor/viewer, action schema, lifecycle, scoring, result, clock/randomness and
+   versioned compatibility have executable types and validation tests. Conditional
+   dealing, priority and scoring stay in the model; there is no universal rule
+   interpreter or imposed clockwise next-player algorithm.
+2. **Contrasting conformance fixtures pass through the same host.** The trainer
+   demonstrates several practice hands and pause/resume. Council demonstrates
+   asymmetric team roles, interruption and a persisted response deadline. Garden
+   draft permits two or four players but rejects three, combines custom packs,
+   deals unequal hands, collects hidden selections and returns a shared result.
+3. **Whole-session recovery is tested.** Tests cover invalid setup before random
+   allocation, views with hidden own cards, private commitments, round/match
+   boundaries, custom per-round shuffle strategies, additions/transfers and
+   ownership checks, exact score components, later reshuffles, stale/repeated
+   commands, rollback, checkpoint limits and concurrent local file updates.
+4. **Additional adapters and complete games remain separate work.** Reaction-speed
+   transport, authenticated remote players, automatic bots/timers, public replay,
+   tournament aggregation and family-specific rule helpers need their own explicit
+   interfaces and tests. Neither the fixtures nor a coverage figure imply that all
+   surveyed games or their regional variants are implemented.
+
+See the [module guide](ADDING-A-GAME.md) for API usage and the
+[card-game family survey](CARD-GAME-SURVEY.md) for the published-rule evidence.

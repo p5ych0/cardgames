@@ -1,0 +1,70 @@
+<?php
+
+declare(strict_types=1);
+
+namespace P5ych0\CardGames\Game;
+
+use InvalidArgumentException;
+use P5ych0\CardGames\Support\Validate;
+
+final readonly class GameSetup
+{
+    /** @param list<Player> $players */
+    public function __construct(public array $players, public array $options = [])
+    {
+        if (!array_is_list($players) || $players === []) {
+            throw new InvalidArgumentException('A nonempty participant roster is required.');
+        }
+        $ids = [];
+        foreach ($players as $player) {
+            if (!$player instanceof Player) {
+                throw new InvalidArgumentException('The roster must contain Player values.');
+            }
+            $ids[] = $player->id;
+        }
+        Validate::ids($ids);
+    }
+
+    public static function numbered(int $count, array $options = []): self
+    {
+        if ($count < 1 || $count > 1000) {
+            throw new InvalidArgumentException('The numbered-roster helper supports 1 to 1000 participants.');
+        }
+
+        return new self(array_map(static fn (int $n): Player => new Player('p' . $n, 'Player ' . $n), range(1, $count)), $options);
+    }
+
+    public function player(string $id): Player
+    {
+        foreach ($this->players as $player) {
+            if ($player->id === $id) {
+                return $player;
+            }
+        }
+
+        throw new InvalidArgumentException('Unknown participant.');
+    }
+
+    public function toArray(): array
+    {
+        return ['players' => array_map(static fn (Player $player): array => $player->toArray(), $this->players),
+            'options' => $this->options];
+    }
+
+    public static function fromArray(array $value): self
+    {
+        Validate::keys($value, ['players', 'options']);
+        if (!is_array($value['players']) || !array_is_list($value['players']) || !is_array($value['options'])) {
+            throw new InvalidArgumentException('Invalid saved setup.');
+        }
+        $players = [];
+        foreach ($value['players'] as $player) {
+            if (!is_array($player)) {
+                throw new InvalidArgumentException('Invalid saved participant.');
+            }
+            $players[] = Player::fromArray($player);
+        }
+
+        return new self($players, $value['options']);
+    }
+}

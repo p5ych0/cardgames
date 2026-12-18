@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace P5ych0\CardGames\Tests\Storage;
 
+use P5ych0\CardGames\Game\Viewer;
 use P5ych0\CardGames\Game\GameRegistry;
 use P5ych0\CardGames\Storage\JsonSessionStore;
 use P5ych0\CardGames\Tests\Support\CounterModule;
@@ -13,11 +14,11 @@ final class ConcurrentStoreTest extends FilesystemTestCase
 {
     public function testConcurrentUpdatesDoNotLoseProgress(): void
     {
-        $registry = new GameRegistry(new CounterModule());
+        $registry = new GameRegistry([new CounterModule()]);
         $store = new JsonSessionStore($this->directory, $registry);
         $store->create('counter', $registry->start('counter'));
         self::assertSame([0, 0, 0, 0], $this->workers('update', 4));
-        self::assertSame(['Value: 12'], $store->load('counter')->view()->lines);
+        self::assertSame(['Value: 12'], $store->load('counter')->view(new Viewer())->lines);
     }
 
     public function testConcurrentCreationHasExactlyOneWinner(): void
@@ -25,8 +26,20 @@ final class ConcurrentStoreTest extends FilesystemTestCase
         $statuses = $this->workers('create', 2);
         sort($statuses);
         self::assertSame([0, 3], $statuses);
-        $store = new JsonSessionStore($this->directory, new GameRegistry(new CounterModule()));
-        self::assertSame(['Value: 0'], $store->load('counter')->view()->lines);
+        $store = new JsonSessionStore($this->directory, new GameRegistry([new CounterModule()]));
+        self::assertSame(['Value: 0'], $store->load('counter')->view(new Viewer())->lines);
+    }
+
+    public function testConcurrentCommandsAgainstOneRevisionHaveExactlyOneWinner(): void
+    {
+        $registry = new GameRegistry([new CounterModule()]);
+        $store = new JsonSessionStore($this->directory, $registry);
+        $store->create('counter', $registry->start('counter'));
+        $statuses = $this->workers('stale', 2);
+        sort($statuses);
+        self::assertSame([0, 3], $statuses);
+        self::assertSame(['Value: 1'], $store->load('counter')->view(new Viewer())->lines);
+        self::assertSame(1, $store->load('counter')->revision());
     }
 
     private function workers(string $operation, int $count): array

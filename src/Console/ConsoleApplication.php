@@ -7,7 +7,9 @@ namespace P5ych0\CardGames\Console;
 use DomainException;
 use InvalidArgumentException;
 use OutOfBoundsException;
+use P5ych0\CardGames\Game\GameCommand;
 use P5ych0\CardGames\Game\GameRegistry;
+use P5ych0\CardGames\Game\GameSetup;
 use P5ych0\CardGames\Game\Session;
 use P5ych0\CardGames\Storage\SessionStore;
 use Throwable;
@@ -38,7 +40,7 @@ final class ConsoleApplication
 
             return 1;
         } catch (Throwable) {
-            $error("Operation failed. Check the private session directory and try again.\n");
+            $error("Operation failed. Check model configuration and private session storage.\n");
 
             return 1;
         }
@@ -54,41 +56,71 @@ final class ConsoleApplication
             return;
         }
         if ($command === 'list' && $arguments === []) {
-            foreach ($this->registry->available() as $id => $title) {
-                $write($id . ' - ' . $title . "\n");
+            foreach ($this->registry->available() as $id => $definition) {
+                $write($id . ' - ' . $definition->title . "\n");
             }
+
+            return;
+        }
+        if ($command === 'info' && count($arguments) === 1) {
+            $write($renderer->definition($this->registry->definition($arguments[0])));
 
             return;
         }
         if ($command === 'new' && count($arguments) >= 1) {
             $name = array_shift($arguments);
-            $options = self::options($arguments);
-            $game = $options['game'] ?? $this->registry->singleId();
+            $options = Arguments::options($arguments);
+            $id = $options['game'] ?? $this->registry->singleId();
             unset($options['game']);
-            $session = $this->registry->start($game, $options);
+            $definition = $this->registry->definition($id);
+            $definition->requireCapabilities(InteractiveRunner::CAPABILITIES);
+            $count = isset($options['players']) ? Arguments::integer($options['players']) : $definition->players->default;
+            unset($options['players']);
+            $definition->players->requireCount($count);
+            $viewer = Arguments::viewer($options);
+            $setup = GameSetup::numbered($count, $definition->options->decode($options));
+            if ($viewer->playerId !== null) {
+                $setup->player($viewer->playerId);
+            }
+            $session = $this->registry->start($id, $setup);
+            $view = $session->view($viewer);
             $this->store->create($name, $session);
-            $write('Created session ' . $name . ".\n" . $renderer->render($session->view()));
+            $write('Created session ' . $name . ".\n" . $renderer->render($view, $session->revision()));
 
             return;
         }
-        if ($command === 'show' && count($arguments) === 1) {
-            $write($renderer->render($this->store->load($arguments[0])->view()));
+        if (in_array($command, ['show', 'play'], true) && count($arguments) >= 1) {
+            $name = array_shift($arguments);
+            $options = Arguments::options($arguments);
+            $viewer = Arguments::viewer($options, $command === 'play');
+            if ($options !== []) {
+                throw new InvalidArgumentException('Only --as is accepted by show and play.');
+            }
+            if ($command === 'play') {
+                (new InteractiveRunner($this->store, $renderer))->play($name, $viewer, $read, $write);
+            } else {
+                $session = $this->store->load($name);
+                $write($renderer->render($session->view($viewer), $session->revision()));
+            }
 
             return;
         }
         if ($command === 'act' && count($arguments) >= 2) {
             $name = array_shift($arguments);
             $action = array_shift($arguments);
-            $options = self::options($arguments);
-            $session = $this->store->update($name, static function (Session $current) use ($action, $options): void {
-                $current->act($action, $options);
+            $options = Arguments::options($arguments);
+            $viewer = Arguments::viewer($options, true);
+            if (!isset($options['revision'])) {
+                throw new InvalidArgumentException('Supply the displayed state version with --revision=N.');
+            }
+            $revision = Arguments::integer($options['revision']);
+            unset($options['revision']);
+            $session = $this->store->update($name, static function (Session $current) use ($viewer, $action, $revision, $options): void {
+                $current->definition->requireCapabilities(InteractiveRunner::CAPABILITIES);
+                $input = $current->view($viewer)->action($action)->input->decode($options);
+                $current->act(new GameCommand($viewer->playerId, $action, $revision, $input));
             });
-            $write($renderer->render($session->view()));
-
-            return;
-        }
-        if ($command === 'play' && count($arguments) === 1) {
-            (new InteractiveRunner($this->store, $renderer))->play($arguments[0], $read, $write);
+            $write($renderer->render($session->view($viewer), $session->revision()));
 
             return;
         }
@@ -96,35 +128,25 @@ final class ConsoleApplication
         throw new InvalidArgumentException('Invalid command or arguments. Run help for usage.');
     }
 
-    private static function options(array $arguments): array
-    {
-        $options = [];
-        foreach ($arguments as $argument) {
-            if (preg_match('/\A--([a-z][a-z0-9-]*)=(.+)\z/D', $argument, $match) !== 1
-                || array_key_exists($match[1], $options)
-            ) {
-                throw new InvalidArgumentException('Options must be unique --name=value arguments.');
-            }
-            $options[$match[1]] = $match[2];
-        }
-
-        return $options;
-    }
-
     private static function help(): string
     {
         return <<<'TEXT'
 CardGames
 
-  list                         List installed game modules
-  new NAME [--game=ID]          Create a saved session using a registered model
-           [--key=value]       Pass setup options to that model
-  play NAME                    Play interactively; q saves and quits
-  show NAME                    Show the player's view
-  act NAME ACTION [--key=value] Perform and save one game action
-  help                         Show this help
+  list                                      List registered models
+  info GAME                                 Describe player limits, setup options and rules
+  new NAME [--game=ID] [--players=N]          Create a session with model defaults
+           [--as=p1] [--key=value]           Select a view and pass model setup options
+  show NAME [--as=p1]                        Show a player view, or the spectator view by default
+  play NAME --as=p1                          Play as one participant; q detaches the terminal
+  act NAME ACTION --as=p1 --revision=N       Submit one command against the displayed revision
+                  [--key=value]             Supply model-defined action inputs
+  help                                      Show this help
 
-With one registered model, --game can be omitted. Each successful action is saved automatically.
+With one registered model, --game can be omitted. Numbered players have IDs p1, p2, ...
+Every successful action is saved. A repeated or stale revision is rejected.
+Interactive fields accept /cancel or end of input to leave without applying the action.
+Actor selection is for a trusted local terminal; it is not network authentication.
 Session names: 1-64 ASCII letters, digits, underscores or hyphens; start with a letter or digit.
 
 TEXT;

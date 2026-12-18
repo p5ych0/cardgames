@@ -4,6 +4,9 @@ declare(strict_types=1);
 
 namespace P5ych0\CardGames\Tests\Storage;
 
+use P5ych0\CardGames\Game\GameCommand;
+use P5ych0\CardGames\Game\GameSetup;
+use P5ych0\CardGames\Game\Viewer;
 use DomainException;
 use InvalidArgumentException;
 use OutOfBoundsException;
@@ -19,11 +22,11 @@ final class JsonSessionStoreTest extends FilesystemTestCase
 {
     public function testRoundTripAndUpdatePreservePhysicalCardsAcrossStoreInstances(): void
     {
-        $session = $this->registry->start('trainer', ['seat' => '3']);
+        $session = $this->registry->start('trainer');
         $this->store->create('practice-1', $session);
         $other = new JsonSessionStore($this->directory . '/', $this->registry);
         self::assertSame($session->snapshot(), $other->load('practice-1')->snapshot());
-        $updated = $other->update('practice-1', static function (Session $current): void { $current->act('deal'); });
+        $updated = $other->update('practice-1', static function (Session $current): void { $current->act(new GameCommand('p1', 'deal', $current->revision())); });
         self::assertSame($updated->snapshot(), $this->store->load('practice-1')->snapshot());
         self::assertSame($session->snapshot()['state']['deal']['deck']['physical_ids'],
             $updated->snapshot()['state']['deal']['deck']['physical_ids']);
@@ -35,17 +38,17 @@ final class JsonSessionStoreTest extends FilesystemTestCase
 
     public function testOtherModulesPersistThroughTheSameStore(): void
     {
-        $registry = new GameRegistry(new CounterModule());
+        $registry = new GameRegistry([new CounterModule()]);
         $store = new JsonSessionStore($this->directory, $registry);
-        $store->create('counter', $registry->start('counter', ['initial' => '9']));
-        $store->update('counter', static function (Session $session): void { $session->act('add'); });
-        self::assertSame(['Value: 10'], $store->load('counter')->view()->lines);
+        $store->create('counter', $registry->start('counter', GameSetup::numbered(1, ['initial' => 9])));
+        $store->update('counter', static function (Session $session): void { $session->act(new GameCommand('p1', 'add', $session->revision())); });
+        self::assertSame(['Value: 10'], $store->load('counter')->view(new Viewer())->lines);
     }
 
     public function testDuplicateCreateCannotOverwriteProgress(): void
     {
         $session = $this->registry->start('trainer');
-        $session->act('deal');
+        $session->act(new GameCommand('p1', 'deal', $session->revision()));
         $this->store->create('saved', $session);
         $bytes = file_get_contents($this->directory . '/saved.json');
         try {
@@ -62,13 +65,13 @@ final class JsonSessionStoreTest extends FilesystemTestCase
         $bytes = file_get_contents($this->directory . '/saved.json');
         try {
             $this->store->update('saved', static function (Session $session): void {
-                $session->act('deal');
+                $session->act(new GameCommand('p1', 'deal', $session->revision()));
                 throw new RuntimeException('Abort after an in-memory change.');
             });
             self::fail('Failure was swallowed.');
         } catch (RuntimeException) {
             self::assertSame($bytes, file_get_contents($this->directory . '/saved.json'));
-            self::assertContains('Round: 0/5', $this->store->load('saved')->view()->lines);
+            self::assertContains('Round: 0/5', $this->store->load('saved')->view(new Viewer())->lines);
         }
     }
 
@@ -98,7 +101,7 @@ final class JsonSessionStoreTest extends FilesystemTestCase
         file_put_contents($path, $json);
         chmod($path, 0600);
         try {
-            $this->store->update('bad', static function (Session $session): void { $session->act('deal'); });
+            $this->store->update('bad', static function (Session $session): void { $session->act(new GameCommand('p1', 'deal', $session->revision())); });
             self::fail('Invalid file accepted.');
         } catch (InvalidArgumentException) {
             self::assertSame($json, file_get_contents($path));

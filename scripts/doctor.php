@@ -18,12 +18,13 @@ printf(
 
 if (
     PHP_VERSION_ID < 80500
+    || PHP_INT_SIZE < 8
     || $ds === false
     || version_compare($ds, '2.0.0', '<')
     || version_compare($ds, '3.0.0', '>=')
     || !class_exists(Seq::class, false)
     || $mbstring === false
 ) {
-    fwrite(STDERR, "Use PHP_IMAGE with PHP 8.5+, ext-ds ^2.0 (Seq) and ext-mbstring.\n");
+    fwrite(STDERR, "Use PHP_IMAGE with 64-bit PHP 8.5+, ext-ds ^2.0 (Seq) and ext-mbstring.\n");
     exit(1);
 }

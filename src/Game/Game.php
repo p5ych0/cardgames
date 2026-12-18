@@ -6,10 +6,9 @@ namespace P5ych0\CardGames\Game;
 
 interface Game
 {
-    public function view(): GameView;
+    public function view(Viewer $viewer): GameView;
 
-    /** @param array<string, string> $arguments */
-    public function act(string $action, array $arguments = []): void;
+    public function act(GameCommand $command): void;
 
     /** Private state, including hidden information. Never render this to a player. */
     public function snapshot(): array;

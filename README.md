@@ -5,22 +5,22 @@
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 
 A terminal host for supplied game models, powered by
-[CardDeck](https://github.com/p5ych0/carddeck). Models own the rules; the host
-provides command routing, rendering and persistence. A bundled example model is
-an interactive deal trainer: 32 cards, three hands of ten and a two-card talon.
+[CardDeck](https://github.com/p5ych0/carddeck). Models define the rules; the host
+provides typed input, actor-specific views, transactional commands and private
+session storage. Game models can live in separate Composer packages.
 
-Create a session, deal round by round, inspect your own hand, quit and resume in a
-later process. Every successful action is saved automatically. Other players'
-cards, the talon contents and the remaining order are hidden from the terminal view.
+The bundled **deal trainer** uses 32 cards, three hands of ten and a two-card
+talon. Practice one or several hands, deal round by round, pause, resume and
+shuffle the next hand. The trainer counts progress; it is not a complete
+competitive card game.
 
-This is a starter application. The trainer demonstrates dealing and persistence;
-it does not implement bidding, tricks, opponents, scoring or a complete card game.
-
-The [game model contract and gap assessment](docs/GAME-MODEL-CONTRACT.md) separates
-implemented hooks from the player, lifecycle, scoring and input contracts still
-needed. The [survey of card game families](docs/CARD-GAME-SURVEY.md) explains those
-requirements using published rules. This host does not yet support every surveyed
-mechanic or real-time play.
+The [model contract](docs/GAME-MODEL-CONTRACT.md) now has executable types for
+player constraints, setup and action inputs, participants, lifecycle, scoring,
+results, compatibility, randomness and time. Contrasting test models exercise
+team interrupts and cooperative hidden selections with custom cards and multiple
+packs. The [survey of card-game families](docs/CARD-GAME-SURVEY.md) records the
+requirements behind these boundaries. Complete implementations of those games,
+network multiplayer and reaction-speed input are not included.
 
 ## Requirements
 
@@ -30,7 +30,7 @@ project, a read-only source mount and your non-root UID/GID.
 
 For native execution, install:
 
-- PHP 8.5 or later within the Composer constraint, with `ext-ds ^2.0`, `ext-json`
+- 64-bit PHP 8.5 or later within the Composer constraint, with `ext-ds ^2.0`, `ext-json`
   and `ext-mbstring`.
 - Composer 2 and a local POSIX filesystem supporting `flock`, file permissions
   and atomic rename within one directory.
@@ -46,21 +46,33 @@ coverage build adds PCOV in a separate image and preserves the base entrypoint.
 git clone https://github.com/p5ych0/cardgames.git
 cd cardgames
 bash scripts/play.sh list
-bash scripts/play.sh new practice --game=trainer --seat=2
-bash scripts/play.sh play practice
+bash scripts/play.sh info trainer
+bash scripts/play.sh new practice --game=trainer --players=3 --hands=2 --as=p2
+bash scripts/play.sh play practice --as=p2
 ```
 
-In the trainer, enter `1` or `deal` to deal two cards to each player. Enter `2` or
-`finish` to deal the remaining rounds. Enter `q` or `quit` to leave. End of input
-also exits cleanly. The two-card talon is reserved before the first round.
+In the trainer, enter `deal` to deal two cards to each player or `finish` to
+complete the current hand. After a hand, `next` shuffles the same physical pack
+for another hand until the configured total is reached. `pause`, `resume` and
+`abort` are model-defined actions. Menu numbers are also accepted.
 
-Resume with the same `play` command, or perform individual actions:
+`q`, `quit` and end of input detach the terminal. They do not pause the game's
+clock or invoke a game action. Reconnect with the same `play` command.
+
+`show` defaults to the spectator view. Select a participant explicitly to see
+that player's information. For a fresh session, individual commands look like:
 
 ```bash
-bash scripts/play.sh show practice
-bash scripts/play.sh act practice deal
-bash scripts/play.sh act practice finish
+bash scripts/play.sh new scripted --hands=2
+bash scripts/play.sh show scripted --as=p2
+bash scripts/play.sh act scripted deal --as=p2 --revision=0
+bash scripts/play.sh act scripted finish --as=p2 --revision=1
+bash scripts/play.sh act scripted next --as=p1 --revision=2
 ```
+
+Always use the revision displayed by the current view. Each successful action
+increments it. Stale commands and retries with an already-used revision are
+rejected; inspect the new view before choosing another action.
 
 Each command runs in a disposable container. The wrapper installs the locked
 production dependencies inside that container, so an uncached invocation needs
@@ -72,40 +84,47 @@ For native execution:
 
 ```bash
 composer install --no-dev
-php bin/cardgames.php new practice --seat=1
-php bin/cardgames.php play practice
+php bin/cardgames.php new practice --hands=2 --as=p1
+php bin/cardgames.php play practice --as=p1
 ```
 
 ## Commands
 
 | Command | Purpose |
 | --- | --- |
-| `help` | Print usage; also the default when no command is supplied |
-| `list` | List registered game modules |
-| `new NAME --game=ID --key=value` | Create a session; the selected model validates its setup options |
-| `show NAME` | Show only the module's public player view |
-| `act NAME ACTION --key=value` | Validate, apply and save a module action |
-| `play NAME` | Run the interactive menu until quit or completion |
+| `help` | Print usage; also the default with no command |
+| `list` | List registered game models |
+| `info GAME` | Describe versions, player limits, setup options, rules and required adapter capabilities |
+| `new NAME [--game=ID] [--players=N] [--as=p1] [--key=value]` | Validate setup and create a session |
+| `show NAME [--as=p1]` | Render a participant's view, or a spectator view when `--as` is omitted |
+| `act NAME ACTION --as=p1 --revision=N [--key=value]` | Validate, apply and save one command |
+| `play NAME --as=p1` | Collect model-defined actions and inputs interactively |
 
 Session names contain 1-64 ASCII letters, digits, underscores or hyphens and start
 with a letter or digit. Options use unique `--name=value` arguments. Exit codes
 are `0` for success, `2` for invalid input or checkpoint format, and `1` for an
 operational failure or rejected game-state transition.
 
-With exactly one registered model, `--game` can be omitted. Otherwise choose its
-ID explicitly. The bundled trainer accepts `--seat=1`, `--seat=2` or `--seat=3`
-and defaults to seat 1; these are trainer rules, not shared host options.
+With one registered model, `--game` can be omitted. Otherwise choose its ID.
+Player counts and defaults come from the model. The CLI creates IDs `p1`, `p2`,
+etc.; the PHP API also accepts named participants, team IDs and controller labels.
+The trainer requires three players and accepts `--hands=1` through `--hands=20`.
+An unknown player, unsupported count or invalid model option is rejected.
 
-The interactive menu currently supports actions without parameters. A module can
-expose parameterized actions through `act`; richer prompts can be added when a
-specific game needs them.
+Interactive actions can request text, integers, booleans, single choices and
+multiple choices. Defaults, bounds and available choices come from the current
+player view. For multiple choices enter comma-separated IDs. `/cancel` or end of
+input during a prompt discards the pending action and leaves the session. When
+no actions are available to this participant, the terminal returns; resume after
+another participant or external event advances the game.
 
 ## Private session storage
 
-**Checkpoint files contain the entire hidden deal. Do not publish, share or expose
-them as player responses.** This application is a local, single-user tool. It does
+**Checkpoint files contain all hidden game state and the private random-stream
+key. Do not publish, share or expose them as player responses.** This application is a local, single-user tool. It does
 not provide multiplayer authentication or protection against someone who can read
-your files.
+your files. `--as` chooses a perspective in a trusted local terminal; it does not
+prove the operator owns that participant.
 
 `CARDGAMES_STATE_DIR` selects a dedicated storage directory. The Docker wrapper
 requires an absolute path and rejects a final symlink. Directories must have mode
@@ -115,8 +134,8 @@ permissions are rejected, not silently changed. For example:
 ```bash
 mkdir -m 700 "$HOME/cardgames-sessions"
 export CARDGAMES_STATE_DIR="$HOME/cardgames-sessions"
-bash scripts/play.sh new evening --seat=3
-bash scripts/play.sh play evening
+bash scripts/play.sh new evening --as=p3
+bash scripts/play.sh play evening --as=p3
 ```
 
 Each session uses a persistent lock file, bounded JSON (at most 1 MiB), strict
@@ -126,28 +145,44 @@ previous checkpoint intact. Locks serialize cooperating local processes; they ar
 not a distributed locking mechanism. Atomic replacement does not guarantee
 durability after a power failure.
 
+Session checkpoints use envelope version **2**. They include the model ID,
+ruleset and catalog versions, model state schema, setup, roster, revision and
+random-stream state. Incompatible identities and older envelopes are rejected
+without rewriting them. This new project supplies no checkpoint migrations;
+create a new session under a new name to use the current protocol.
+
 ## Add a game
 
-Game rules belong to models, which can live in separate Composer packages.
-CardDeck remains a separate dependency. Register trusted model objects in
-[config/games.php](config/games.php). See [the module guide](docs/ADDING-A-GAME.md)
-for the current extension points, and the [model contract](docs/GAME-MODEL-CONTRACT.md)
-for the required next stage.
+Register trusted `GameModule` objects in [config/games.php](config/games.php).
+Shared code under `src/` contains no trainer-specific rules. The
+[module guide](docs/ADDING-A-GAME.md) covers the signatures and examples; the
+[contract](docs/GAME-MODEL-CONTRACT.md) specifies ownership and limitations.
 
-- [Game::act()](src/Game/Game.php) validates actions and updates game state;
-  `Game::view()` returns only player-visible information.
-- [GameModule::start()](src/Game/GameModule.php) and `GameModule::restore()` create
-  and validate module state.
-- [GameRegistry](src/Game/GameRegistry.php) allows only explicitly registered
-  modules. Registration does not require editing the console or session host.
-- [Session::snapshot()](src/Game/Session.php) wraps the module state in a versioned
-  envelope. [JsonSessionStore::update()](src/Storage/JsonSessionStore.php) persists
-  all changes to that session together.
+- `GameModule::definition()` describes identity, player constraints, options,
+  readable rules and adapter capabilities. `validateSetup()` rejects combinations
+  that individual fields cannot validate, before randomness is allocated.
+- `Game::view(Viewer)` supplies only that viewer's information and available
+  actions. `Game::act(GameCommand)` enforces the model's phase, actor and rules.
+- `GameView` distinguishes active, waiting, paused, finished and aborted states.
+  Scores use exact integer/fraction components; results can name teams, shared
+  winners, losers, tied ranks and separate awards. The host never infers winners.
+- `Session::act()` checks membership and revision, normalizes typed arguments and
+  commits validated state plus randomness together. Failed actions discard their
+  candidate state. `JsonSessionStore::update()` adds the file transaction.
+- `GameServices` supplies an injectable clock and a checkpointed private random
+  stream. `StreamShuffle` connects it to CardDeck for later shuffles as well as
+  the initial deal. Restore is required to consume no randomness.
 
-The trainer is an example under `examples/Trainer/`; shared code is under `src/`.
-New models can use custom cards, repeated packs, different shufflers and in-game
-additions or transfers through CardDeck's public API. Models must implement the
-corresponding rules and validate them; library capability alone is not game support.
+CardDeck supports custom catalogs, repeated/mixed packs, custom shufflers and
+in-game additions or transfers. Models own dealing order, zones, cross-deck
+ownership checks and any effects or metadata. The conformance fixtures under
+`tests/Fixtures/` exercise these combinations; they are tests, not bundled games.
+
+The CLI handles sequential input and serialized private commitments. Models
+requiring real-time input or automatic timers must declare capabilities this
+adapter cannot satisfy. There is no scheduler, bot runner, network transport,
+public replay log or tournament service. The registered participant roster is
+fixed for one session; models may track active/eliminated roles within it.
 
 ## Development and coverage
 
@@ -160,16 +195,18 @@ Validated with PHP 8.5.11, PHPUnit 13.5.4 and PCOV 1.0.12:
 
 | Check | Result |
 | --- | --- |
-| PHPUnit | 118 tests, 327 assertions |
+| PHPUnit | 296 tests, 711 assertions |
 | Failures / errors / skipped | 0 / 0 / 0 |
-| Backend rules | 29 PHP files, 0 violations |
-| Line coverage | 92.37% (230/249) |
+| Backend rules | 70 PHP files, 0 violations |
+| Line coverage | 97.02% (683/704) |
 
 Both commands run through Docker Compose without modifying the source tree or
 installing host dependencies. Checks include platform and Composer validation,
 PHP syntax, the backend rules and their mutation fixtures, PHPUnit and CLI
-integration across separate processes. Tests cover hidden-card views, exact
-resume, invalid actions, private storage and concurrent writers.
+integration across separate processes. Tests cover actor-specific hidden views, typed prompts, team interrupts, private
+commitments, pause and round boundaries, custom cards, transfers, exact fractions,
+future shuffles, incompatible saves, transactional rollback and concurrent stale
+commands. Private-storage checks also exercise permissions and link rejection.
 
 The rules require strict types, typed parameters/properties/returns, explicit
 class imports, strict comparisons and PHP files of at most 300 lines. The

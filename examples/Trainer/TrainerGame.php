@@ -9,99 +9,151 @@ use InvalidArgumentException;
 use P5ych0\CardDeck\Cards\Card;
 use P5ych0\CardDeck\Cards\CardInstance;
 use P5ych0\CardDeck\Cards\StandardDeck;
+use P5ych0\CardDeck\Deck;
 use P5ych0\CardDeck\Game\Deal;
-use P5ych0\CardDeck\Shufflers\ShuffleStrategy;
-use P5ych0\CardDeck\Shufflers\UniformShuffle;
+use P5ych0\CardGames\Game\ActionDefinition;
 use P5ych0\CardGames\Game\Game;
+use P5ych0\CardGames\Game\GameCommand;
+use P5ych0\CardGames\Game\GameResult;
+use P5ych0\CardGames\Game\GameSetup;
+use P5ych0\CardGames\Game\GameStatus;
 use P5ych0\CardGames\Game\GameView;
+use P5ych0\CardGames\Game\Score;
+use P5ych0\CardGames\Game\ScoreValue;
+use P5ych0\CardGames\Game\Viewer;
+use P5ych0\CardGames\Runtime\GameServices;
+use P5ych0\CardGames\Runtime\StreamShuffle;
+use P5ych0\CardGames\Support\Validate;
 
 final class TrainerGame implements Game
 {
-    private const int PLAYERS = 3;
-    private const int ROUNDS = 5;
-    private const int CARDS_PER_ROUND = 2;
-    private const int TALON_SIZE = 2;
-
-    private function __construct(private readonly Deal $deal, private readonly int $seat)
-    {
-        self::requireSeat($seat);
+    private function __construct(
+        private readonly GameSetup $setup,
+        private readonly GameServices $services,
+        private Deal $deal,
+        private int $handNumber = 1,
+        private bool $paused = false,
+        private bool $aborted = false,
+    ) {
         $this->requireTrainingDeal();
     }
 
-    private function __clone(): void
+    public static function start(GameSetup $setup, GameServices $services): self
     {
+        $deal = Deal::start(StandardDeck::cards32(), count($setup->players), new StreamShuffle($services->random));
+        $deal->reserve(2);
+
+        return new self($setup, $services, $deal);
     }
 
-    public static function start(int $seat, ShuffleStrategy $shuffle = new UniformShuffle()): self
+    public function act(GameCommand $command): void
     {
-        self::requireSeat($seat);
-        $deal = Deal::start(StandardDeck::cards32(), self::PLAYERS, $shuffle);
-        $deal->reserve(self::TALON_SIZE);
-
-        return new self($deal, $seat);
-    }
-
-    public function act(string $action, array $arguments = []): void
-    {
-        if (!in_array($action, ['deal', 'finish'], true) || $arguments !== []) {
-            throw new InvalidArgumentException('Use deal or finish without additional arguments.');
+        $this->setup->player($command->actor);
+        $action = $this->view(new Viewer($command->actor))->action($command->action);
+        $action->input->normalize($command->arguments);
+        switch ($command->action) {
+            case 'pause': $this->paused = true; break;
+            case 'resume': $this->paused = false; break;
+            case 'abort': $this->aborted = true; $this->paused = false; break;
+            case 'next': $this->nextHand(); break;
+            case 'deal': $this->deal->dealRound(2); break;
+            case 'finish':
+                while (!$this->handComplete()) {
+                    $this->deal->dealRound(2);
+                }
+                break;
+            default: throw new DomainException('Unknown trainer action.');
         }
-        if ($this->isComplete()) {
-            throw new DomainException('This deal is complete. Start a new session to practise again.');
-        }
-        do {
-            $this->deal->dealRound(self::CARDS_PER_ROUND);
-        } while ($action === 'finish' && !$this->isComplete());
     }
 
-    public function view(): GameView
+    public function view(Viewer $viewer): GameView
     {
-        $counts = [];
-        for ($seat = 0; $seat < self::PLAYERS; ++$seat) {
+        $lines = ['Hand: ' . $this->handNumber . '/' . $this->setup->options['hands'],
+            'Round: ' . intdiv(count($this->deal->hand(0)), 2) . '/5'];
+        $counts = $scores = [];
+        foreach ($this->setup->players as $seat => $player) {
             $counts[] = count($this->deal->hand($seat));
+            $scores[] = new Score($player->id, $player->name, 'hand', ['Cards' => new ScoreValue($counts[$seat])]);
         }
-        $hand = array_map(static fn (CardInstance $card): string => $card->card->code, $this->deal->hand($this->seat));
+        $lines[] = 'Hands: ' . implode(' / ', $counts);
+        $lines[] = 'Stock: ' . $this->deal->remaining() . ' | Talon: ' . count($this->deal->talon());
+        if ($viewer->playerId !== null) {
+            $this->setup->player($viewer->playerId);
+            $seat = array_search($viewer->playerId, array_map(static fn (Score $score): string => $score->subject, $scores), true);
+            $codes = array_map(static fn (CardInstance $card): string => $card->card->code, $this->deal->hand($seat));
+            $lines[] = 'Seat: ' . ($seat + 1) . ' of 3 (' . $viewer->playerId . ')';
+            $lines[] = 'Your hand: ' . ($codes === [] ? '(empty)' : implode(' ', $codes));
+        }
+        $status = $this->status();
+        $phase = $this->handComplete() ? 'hand-complete' : 'dealing';
+        $result = match ($status) {
+            GameStatus::Finished => new GameResult('practice-complete', 'All configured practice hands are complete.'),
+            GameStatus::Aborted => new GameResult('aborted', 'The practice session was aborted.'),
+            default => null,
+        };
+        $scores[] = new Score('practice', 'Practice', 'session', [
+            'Completed hands' => new ScoreValue($this->handNumber - 1 + (int) $this->handComplete()),
+        ]);
 
-        return new GameView('Deal trainer', [
-            'Seat: ' . ($this->seat + 1) . ' of ' . self::PLAYERS,
-            'Round: ' . $this->roundsDealt() . '/' . self::ROUNDS,
-            'Hands: ' . implode(' / ', $counts),
-            'Stock: ' . $this->deal->remaining() . ' | Talon: ' . count($this->deal->talon()),
-            'Your hand: ' . ($hand === [] ? '(empty)' : implode(' ', $hand)),
-        ], $this->isComplete() ? [] : ['deal' => 'Deal the next round', 'finish' => 'Finish dealing'], $this->isComplete());
+        return new GameView('Deal trainer', $phase, $status, $lines,
+            $viewer->playerId === null ? [] : $this->actions(), $scores, $result);
     }
 
     public function snapshot(): array
     {
-        return ['version' => 1, 'selected_seat' => $this->seat, 'deal' => $this->deal->snapshot()];
+        return ['hand_number' => $this->handNumber, 'paused' => $this->paused, 'aborted' => $this->aborted,
+            'deal' => $this->deal->snapshot()];
     }
 
-    public static function restore(array $state): self
+    public static function restore(GameSetup $setup, array $state, GameServices $services): self
     {
-        if (count($state) !== 3 || ($state['version'] ?? null) !== 1
-            || !is_int($state['selected_seat'] ?? null) || !is_array($state['deal'] ?? null)
-        ) {
+        Validate::keys($state, ['hand_number', 'paused', 'aborted', 'deal']);
+        if (!is_int($state['hand_number']) || !is_bool($state['paused']) || !is_bool($state['aborted'])
+            || !is_array($state['deal']) || ($state['deal']['deck']['version'] ?? null) !== 2) {
             throw new InvalidArgumentException('Invalid trainer checkpoint.');
         }
 
-        return new self(Deal::restore($state['deal']), $state['selected_seat']);
+        return new self($setup, $services, Deal::restore($state['deal']), $state['hand_number'], $state['paused'], $state['aborted']);
     }
 
-    private function isComplete(): bool
+    private function handComplete(): bool
     {
-        return $this->roundsDealt() === self::ROUNDS;
+        return count($this->deal->hand(0)) === 10;
     }
 
-    private function roundsDealt(): int
+    private function status(): GameStatus
     {
-        return intdiv(count($this->deal->hand(0)), self::CARDS_PER_ROUND);
+        return match (true) {
+            $this->aborted => GameStatus::Aborted,
+            $this->handComplete() && $this->handNumber === $this->setup->options['hands'] => GameStatus::Finished,
+            $this->paused => GameStatus::Paused,
+            $this->handComplete() => GameStatus::Waiting,
+            default => GameStatus::Active,
+        };
     }
 
-    private static function requireSeat(int $seat): void
+    private function actions(): array
     {
-        if ($seat < 0 || $seat >= self::PLAYERS) {
-            throw new InvalidArgumentException('Choose seat 1, 2 or 3.');
+        if ($this->status()->isTerminal()) {
+            return [];
         }
+        if ($this->paused) {
+            return [new ActionDefinition('resume', 'Resume practice'), new ActionDefinition('abort', 'Abort practice')];
+        }
+        $actions = $this->handComplete() ? [new ActionDefinition('next', 'Shuffle and start the next hand')]
+            : [new ActionDefinition('deal', 'Deal the next round'), new ActionDefinition('finish', 'Finish this hand')];
+
+        return [...$actions, new ActionDefinition('pause', 'Pause practice'), new ActionDefinition('abort', 'Abort practice')];
+    }
+
+    private function nextHand(): void
+    {
+        $deck = Deck::restore($this->deal->snapshot()['deck']);
+        $deck->restoreInitial();
+        $deck->shuffle(new StreamShuffle($this->services->random));
+        $this->deal = Deal::restore(['version' => 1, 'deck' => $deck->snapshot(), 'hands' => [[], [], []], 'talon' => []]);
+        $this->deal->reserve(2);
+        ++$this->handNumber;
     }
 
     private function requireTrainingDeal(): void
@@ -109,13 +161,15 @@ final class TrainerGame implements Game
         $state = $this->deal->snapshot();
         $cards = array_map(static fn (Card $card): array => $card->toArray(), StandardDeck::cards32());
         $counts = array_map('count', $state['hands']);
-        $handSize = $counts[0];
-        if ($state['deck']['cards'] !== $cards || count($counts) !== self::PLAYERS
-            || count($state['talon']) !== self::TALON_SIZE || $state['deck']['discarded'] !== []
-            || $counts !== array_fill(0, self::PLAYERS, $handSize)
-            || $handSize > self::ROUNDS * self::CARDS_PER_ROUND || $handSize % self::CARDS_PER_ROUND !== 0
+        $size = $counts[0];
+        if (count($this->setup->players) !== 3 || $state['deck']['cards'] !== $cards || count($counts) !== 3
+            || count($state['talon']) !== 2 || $state['deck']['discarded'] !== []
+            || $counts !== array_fill(0, 3, $size) || $size > 10 || $size % 2 !== 0
+            || $this->handNumber < 1 || $this->handNumber > $this->setup->options['hands']
+            || ($this->aborted && $size === 10 && $this->handNumber === $this->setup->options['hands'])
+            || ($this->paused && ($this->aborted || ($size === 10 && $this->handNumber === $this->setup->options['hands'])))
         ) {
-            throw new InvalidArgumentException('Checkpoint does not describe a 3 x 10 + 2 training deal.');
+            throw new InvalidArgumentException('Checkpoint does not describe this training protocol.');
         }
     }
 }

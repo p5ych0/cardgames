@@ -2,39 +2,128 @@
 
 ## Module boundary
 
-Use the existing trainer as a working reference:
-[TrainerModule::start()](../examples/Trainer/TrainerModule.php),
-[TrainerGame::act()](../examples/Trainer/TrainerGame.php) and
-[TrainerGame::restore()](../examples/Trainer/TrainerGame.php).
+The host accepts trusted model objects. Implement the two interfaces without
+modifying the console router, session store or CardDeck:
 
-1. Implement a model in its own Composer package, or add a local example under
-   `examples/` with its own PSR-4 autoload mapping. Implement
-   [GameModule](../src/Game/GameModule.php) with a unique lowercase ID and a title.
-   Validate every start option before constructing a game.
-2. Implement [Game](../src/Game/Game.php). Its `view()` builds a
-   [GameView](../src/Game/GameView.php) containing a title, public summary lines,
-   action IDs and labels, and a completion flag. `act()` validates the current
-   phase, actor and arguments before changing state. `snapshot()` returns all
-   private state required to continue the game.
-3. Validate a versioned state shape in `GameModule::restore()`, then reconstruct
-   the game. Check game-specific invariants in addition to CardDeck's validation.
-   Do not accept a class name from JSON or deserialize arbitrary PHP objects.
-4. Register the module explicitly with `GameRegistry` in
-   [config/games.php](../config/games.php). This makes it available to `list`,
-   `new`, `show`, `act` and `play` without changing the console router or store.
-5. Add tests for legal and illegal transitions, information visible to the player,
-   restore at each phase, and continuing an original and restored game identically.
-   Run the Docker checks and coverage commands documented in the README.
+1. **Describe the model.** `GameModule::definition()` returns a
+   [GameDefinition](../src/Game/GameDefinition.php) with a
+   [ModelIdentity](../src/Game/ModelIdentity.php), title,
+   [PlayerLimits](../src/Game/PlayerLimits.php), setup
+   [InputSchema](../src/Input/InputSchema.php), readable rule descriptions and
+   required adapter capabilities. Model IDs are 1-32 lowercase ASCII characters,
+   beginning with a letter; digits, underscores and hyphens may follow.
+2. **Validate setup.** `validateSetup(GameSetup)` checks teams, variants, catalog
+   composition and dependencies between settings. The registry checks the roster,
+   count and typed fields first, then calls this method before allocating random
+   state. Declare defaults in the schema. It receives normalized values.
+3. **Construct or restore.** `start(GameSetup, GameServices)` creates a `Game`.
+   `restore(GameSetup, array, GameServices)` validates and reconstructs its private
+   state. It must not consume randomness, advance timers or apply pending effects.
+   The host verifies that restore leaves the random stream unchanged and validates
+   the initial game through the same restore path.
+4. **Project and act.** Implement [Game](../src/Game/Game.php).
+   `view(Viewer)` returns a [GameView](../src/Game/GameView.php) for that viewer.
+   `act(GameCommand)` enforces current eligibility and rules; `snapshot()` returns
+   every private fact needed for continuation. The actor, action ID, expected
+   revision and typed arguments are explicit command fields.
+5. **Register and test.** Add the model object to the array passed to `GameRegistry`
+   in [config/games.php](../config/games.php). A separately installed Composer
+   package works the same way. Add legal/illegal transition, visibility, setup,
+   compatibility and checkpoint continuation tests. Run the README's Docker checks.
 
-Game modules own players, phases, turn order, legal moves, victory conditions,
-scoring and any bots. There is no imposed universal turn model. All application
-state belongs in the module snapshot; avoid external side effects inside an
-action, because the session store cannot roll those back.
+Use [TrainerModule::definition()](../examples/Trainer/TrainerModule.php) and
+[TrainerGame::act()](../examples/Trainer/TrainerGame.php) as production examples.
+The more varied [CouncilModule](../tests/Fixtures/CouncilModule.php) and
+[DraftModule](../tests/Fixtures/DraftModule.php) are test fixtures, not published
+game implementations. Their conformance tests demonstrate team-specific roles,
+interrupt windows, hidden commitments, unequal dealing and cooperative results.
 
-The menu calls an action without arguments. Use the generic `act NAME ACTION
---key=value` command for parameterized actions until a game supplies richer input
-handling. Action IDs should be simple nonnumeric words; `q` and `quit` are reserved
-for leaving the interactive menu.
+## Participants, phases and results
+
+`GameSetup` carries an ordered roster of immutable `Player` values and typed
+options. IDs are stable throughout the session; names, controller labels and
+optional team IDs are metadata. The host does not execute a controller or infer
+team rules. The CLI supplies numbered participants; the PHP API can supply
+arbitrary named participants and teams. Adding new registered participant IDs to
+an existing session is not part of this protocol. Models can track elimination,
+active seats, role changes and control policies within the registered roster.
+
+`Viewer(null)` means spectator. A participant view may expose that viewer's own
+hand, other hands, or opaque card slots as the rules require. Return only available
+`ActionDefinition` objects for that viewer. Several actors may have actions at
+once; a model can collect private commitments or implement interrupt priority.
+The host does not impose a single current player or a direction of play.
+
+Use a model-defined phase ID plus `GameStatus::Active`, `Waiting`, `Paused`,
+`Finished` or `Aborted`. A waiting participant may have no action; a round boundary
+may expose continuation actions. A terminal view must have a `GameResult` and no
+actions. Pausing, resuming, resigning and continuing after a hand are ordinary
+model-defined actions. Quitting the terminal is separate.
+
+`Score` has a subject, label, scope and named `ScoreValue` components. Use integer
+numerators and positive denominators for exact values. Models do all arithmetic,
+including overflow handling, ranking and tie breaking. `GameResult` can declare
+winners, losers, ordered tied groups and recipients of several award pools. A
+subject may be a player, team or shared group. The renderer preserves model order;
+it does not calculate a winner from the largest score.
+
+## Typed decisions and terminal input
+
+Each `ActionDefinition` supplies an `InputSchema` of `Field` objects. Supported
+input types are text, integer, boolean, choice and multiple choices. Fields carry
+labels, required/default values, bounds and public choice labels. Bounds apply to
+integer values, Unicode text length or selection count. Multiple choices must be
+unique. Setup defaults are saved; restoring a snapshot does not fill missing
+saved defaults or silently change its setup.
+
+Choices are generated from the current viewer's permitted knowledge. Use opaque
+slot references when the face or identity is hidden. References may be scoped to
+a revision; do not expose private IDs just to let the user choose something.
+Complex decisions can use several actions/phases instead of enumerating every
+possible card combination in one schema.
+
+The native API supplies typed values (`3`, `true`, `['slot1', 'slot2']`). The CLI
+decodes strings, including comma-separated multiple choices and boolean
+`true/false`, `yes/no`, `1/0`. Interactive input offers the same schema and retries
+invalid values. `/cancel` or EOF discards the entire pending action and detaches.
+A blank prompt uses the default or skips an optional field; CLI `--field=` passes
+an explicitly empty value.
+
+`q` and `quit` are reserved action IDs. Setup fields cannot be named `game`,
+`players`, `as` or `revision`; action fields cannot be `as` or `revision`.
+Choice IDs cannot contain commas, surrounding whitespace or the reserved
+`/cancel` value. Shared identifiers start with an ASCII letter and contain at
+most 64 letters, digits, underscores or hyphens.
+
+## Use the PHP host
+
+```php
+use P5ych0\CardGames\Examples\Trainer\TrainerModule;
+use P5ych0\CardGames\Game\GameCommand;
+use P5ych0\CardGames\Game\GameRegistry;
+use P5ych0\CardGames\Game\GameSetup;
+use P5ych0\CardGames\Game\Player;
+use P5ych0\CardGames\Game\Viewer;
+
+$registry = new GameRegistry([new TrainerModule()]);
+$setup = new GameSetup([
+    new Player('ada', 'Ada'),
+    new Player('lin', 'Lin'),
+    new Player('sam', 'Sam'),
+], ['hands' => 2]);
+$session = $registry->start('trainer', $setup);
+$session->act(new GameCommand('ada', 'deal', $session->revision()));
+$privateView = $session->view(new Viewer('ada'));
+$publicView = $session->view(new Viewer());
+$restored = $registry->restore($session->snapshot());
+```
+
+These calls operate in memory. Use `JsonSessionStore::create()` and `update()` to
+persist a session. Submit the command inside the store's update callback so it is
+checked against the latest state under the file lock. Never automatically retry
+an old decision against a newer revision. An original retry is rejected; a newly
+submitted command with the current revision is a new intent, not deduplication by
+payload or request ID.
 
 ## Custom cards and deck composition
 
@@ -50,8 +139,9 @@ the source of truth for card operations. A `Card` describes a card type; a
   `CardSet::combine()` to mix standard and custom sets. Identical card definitions
   still become separate physical instances.
 - Choose a `ShuffleStrategy` for each new deal. A module can provide its own
-  implementation. Deterministic randomizers are useful in tests; saved sessions
-  persist the actual shuffled order instead of depending on a seed.
+  implementation. Use `StreamShuffle($services->random)` when the
+  strategy needs the host's private stream. A custom strategy may use the same
+  stream, no randomness, or its own explicitly checkpointed source.
 - Use `Deck::add()` or `Deal::add()` to introduce cards during play. Use
   `Deck::transferTo()`, `Deal::transferTo()` and `Deal::receiveFrom()` to move
   instances between owned piles or deals.
@@ -70,23 +160,57 @@ the game rules. The store wraps this state in one session envelope and commits i
 with one atomic replacement. Saving each deck to a different file would lose that
 transaction boundary.
 
-The store does not replace the previous checkpoint if validation, an action or
-serialization fails. However, a `Game` used directly in memory should also reject
-illegal actions before partial mutation. Library operations are atomic within
-their documented scope; several separate calls do not become an in-memory
-transaction automatically.
+`Session::act()` applies commands to a detached candidate, validates its resulting
+snapshot through the module's restore method, and commits state, randomness and
+revision only on success. `Session::view()` projects from a detached copy. The
+store also leaves the previous file untouched if an action or encoding fails.
+Models used directly without `Session` must provide their own atomicity policy.
+
+All persistent state must be plain JSON-compatible values in the snapshot.
+External side effects, static/global mutation, shared objects and external random
+sources are outside the host's rollback boundary. Do not send messages, write
+other files or mutate an external service inside an action or projection. Queue
+any future external effects in model state for a separately designed adapter.
 
 Always build the player view from an explicit allowlist. Full deck snapshots,
 physical IDs, hidden hands, the talon and future stock order belong only in private
 state. A future multiplayer application will also need authenticated player
 identities and server-side authorization before presenting any such view.
 
-## Contract status
+## Randomness, time and compatibility
 
-The interfaces above are executable extension hooks, not a complete generic game
-protocol. They do not yet declare player limits, actor/viewer identities,
-structured action inputs, lifecycle or score/result types. Follow the
-[game model contract and gap assessment](GAME-MODEL-CONTRACT.md) when designing
-these additions. The [worldwide family survey](CARD-GAME-SURVEY.md) records the
-rule differences behind the requirements. Terminal quit only detaches the UI;
-domain pause, continuation and match completion remain model decisions.
+The envelope saves the full state of `RandomStream`, including its private key and
+counter. Production uses a new secure random key per session; `seeded()` is for
+reproducible tests. The stream uses HMAC-SHA256 counter blocks, rejection sampling
+for signed 32-bit integer ranges, and Fisher-Yates permutation. It requires 64-bit
+PHP. Its versioned algorithm identifier is checked on restore.
+
+Persisting the current deck order alone is insufficient for later shuffles.
+Use the supplied stream for every random rule decision, or snapshot an independent
+source explicitly. Restoring a model must not draw random values. The trainer
+reuses its physical pack and resumes identically through a later reshuffle.
+CardDeck allocates fresh `physicalId` values independently when cards are added;
+those allocated identities must be saved. Identical future gameplay choices do
+not imply identical new physical IDs in two independently branched sessions.
+An event-replay implementation would also need to record allocations and external
+outcomes. The host currently supplies checkpoints, not a public event/replay log.
+
+`Clock::now()` returns Unix seconds. Inject a test clock through `GameRegistry`.
+Store deadlines and let the model decide what detachment or a domain pause means.
+Restoring must not implicitly resolve an expired deadline; expose a legal model
+action or use a separately designed scheduler. The terminal has no automatic
+scheduler or reaction-speed transport. Its capabilities are `sequential-input`,
+`actor-selection` and `interactive-input`. Declare additional requirements so an
+incompatible adapter rejects the model instead of silently changing its rules.
+
+The current session envelope is version 2. Identity checks include the model ID,
+ruleset ID, rules version, model state schema version and catalog version. Change
+these deliberately when compatibility changes. Older envelopes are rejected
+without rewriting the file; there is no automatic migration in this new project.
+Each model validates every zone, role, pending decision and score in its own state.
+CardDeck v2 snapshots preserve physical IDs; do not accept legacy deck snapshots
+that would allocate new identities while restoring a current session.
+
+See the [model contract](GAME-MODEL-CONTRACT.md) and
+[worldwide family survey](CARD-GAME-SURVEY.md) for the reasoning and capability
+boundaries. No coverage result claims that every surveyed game has been built.

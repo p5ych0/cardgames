@@ -8,4 +8,4 @@ use P5ych0\CardGames\Examples\Trainer\TrainerModule;
 use P5ych0\CardGames\Game\GameRegistry;
 
 // Register trusted model objects here, including models from Composer packages.
-return new GameRegistry(new TrainerModule());
+return new GameRegistry([new TrainerModule()]);
