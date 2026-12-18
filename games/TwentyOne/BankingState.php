@@ -6,8 +6,8 @@ namespace P5ych0\CardGames\Games\TwentyOne;
 
 use P5ych0\CardGames\Components\ChipLedger;
 use P5ych0\CardGames\Game\GameSetup;
-use P5ych0\CardGames\Games\Common\Seats;
 use P5ych0\CardGames\Games\Common\DealFlow;
+use P5ych0\CardGames\Games\Common\Seats;
 use P5ych0\CardGames\Games\Common\State;
 use P5ych0\CardGames\Support\Validate;
 
@@ -35,10 +35,10 @@ final class BankingState
         $boundary = in_array($state['phase'], ['between', 'finished'], true);
         $balances = self::history($game, $initial, $boundary);
         $record = self::currentRecord($game);
-        BankingRecord::validate($game, $record, $state['phase'] !== 'betting' && !DealFlow::pending($game), $boundary);
+        BankingRecord::validate($game, $record, $state['phase'] !== 'betting' && !(new DealFlow($game))->pending(), $boundary);
         self::zones($game, $record);
         self::balances($game, $record, $balances, $boundary);
-        BankingDeal::validate($game);
+        (new BankingDeal($game))->validate();
         self::actor($game, $record);
     }
 
@@ -69,7 +69,7 @@ final class BankingState
         $balances = $initial['chips'];
         foreach ($state['history'] as $record) {
             State::require(is_array($record));
-            State::shape($record, ['before' => [], 'banker' => '', 'dealer' => [], 'hands' => [], 'insurance' => [], 'after' => [], 'payouts' => []]);
+            State::shape($record, ['before' => [], 'banker' => '', 'dealer' => [], 'hands' => [], 'insurance' => [], 'shoe' => 0, 'physical' => [], 'after' => [], 'payouts' => []]);
             State::require($record['before'] === $balances);
             BankingRecord::validate($game, $record, true, true);
             $computed = BankingMoney::settlement($record, $blackjack, $game->setup->options);
@@ -80,11 +80,12 @@ final class BankingState
         return $balances;
     }
 
-    private static function currentRecord(TwentyOneGame $game): array
+    public static function currentRecord(TwentyOneGame $game): array
     {
         $state = $game->state;
         $ids = Seats::ids($game->setup);
-        $record = ['before' => $state['before'], 'banker' => $state['banker'], 'dealer' => $game->table->codes('dealer'), 'hands' => [], 'insurance' => $state['insurance']];
+        $record = ['before' => $state['before'], 'banker' => $state['banker'], 'dealer' => $game->table->codes('dealer'), 'hands' => [], 'insurance' => $state['insurance'],
+            'shoe' => count($game->dealer->snapshot()['rounds']), 'physical' => $game->table->snapshot()['zones']];
         Validate::keys($state['hands'], $ids);
         foreach ($state['hands'] as $id => $hands) {
             State::require(is_array($hands) && array_is_list($hands));
@@ -109,7 +110,7 @@ final class BankingState
         foreach ($game->table->snapshot()['zones'] as $zone => $cards) {
             State::require($zone === 'dealer' || in_array($zone, $used, true) || $cards === []);
         }
-        State::require($game->table->deck->discarded() === []);
+        (new BankingShoe($game))->validate($record);
     }
 
     private static function balances(TwentyOneGame $game, array $record, array $balances, bool $boundary): void
@@ -118,19 +119,19 @@ final class BankingState
         if ($boundary) {
             $last = $state['history'][array_key_last($state['history'])];
             State::require($record === array_diff_key($last, ['after' => true, 'payouts' => true]) && $state['chips'] === $balances);
-            State::require(($state['phase'] === 'finished') === ($state['hand'] === $game->setup->options['hands'] || !BankingMoney::canContinue($game)));
+            State::require(($state['phase'] === 'finished') === ($state['hand'] === $game->setup->options['hands'] || !(new BankingMoney($game))->canContinue()));
         } else {
             State::require($state['before'] === $balances);
             $reserved = new ChipLedger($balances);
             foreach ($state['hands'] as $id => $hands) {
                 foreach ($hands as $hand) {
                     $reserved->transfer(Seats::wallet($id), 'escrow', $hand['bet']);
-                    $reserved->transfer(BankingMoney::bank($game), 'escrow', $hand['cover']);
+                    $reserved->transfer((new BankingMoney($game))->bank(), 'escrow', $hand['cover']);
                 }
             }
             foreach ($state['insurance'] as $id => $insurance) {
                 $reserved->transfer(Seats::wallet($id), 'escrow', $insurance['bet']);
-                $reserved->transfer(BankingMoney::bank($game), 'escrow', 2 * $insurance['bet']);
+                $reserved->transfer((new BankingMoney($game))->bank(), 'escrow', 2 * $insurance['bet']);
             }
             State::require($reserved->snapshot() === $state['chips']);
         }

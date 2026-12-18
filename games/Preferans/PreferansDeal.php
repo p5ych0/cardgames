@@ -6,10 +6,15 @@ namespace P5ych0\CardGames\Games\Preferans;
 
 use P5ych0\CardGames\Games\Common\Seats;
 
-final class PreferansDeal
+final readonly class PreferansDeal
 {
-    public static function prepare(PreferansGame $game, bool $next): void
+    public function __construct(private PreferansGame $game)
     {
+    }
+
+    public function prepare(bool $next): void
+    {
+        $game = $this->game;
         $ids = Seats::ids($game->setup);
         $state = &$game->state;
         if ($next) {
@@ -27,13 +32,14 @@ final class PreferansDeal
         $state['deal_order'] = $state['bids'] = $state['trick'] = $state['log'] = $state['kitty'] = $state['votes'] = [];
         $state['whists'] = array_fill_keys(PreferansSeats::slots($ids), '');
         $state['tricks'] = array_fill_keys(PreferansSeats::slots($ids), 0);
-        $state['contract'] = $state['declarer'] = $state['half_whister'] = $state['excluded'] = '';
+        $state['contract'] = $state['declarer'] = $state['half_whister'] = $state['excluded'] = $state['dealer_hand'] = $state['dealer_offer'] = '';
         $state['open'] = $state['ended_early'] = false;
         $game->dealer->begin($state['dealer'], PreferansSeats::cutter($ids, $state['dealer']), 4, 28);
     }
 
-    public static function shuffle(PreferansGame $game, string $type): void
+    public function shuffle(string $type): void
     {
+        $game = $this->game;
         $state = &$game->state;
         $game->dealer->shuffle($game->table->deck, $game->services->random, $state['dealer'], $type);
         $state['shuffle_choices'][$state['dealer']] = $type;
@@ -42,16 +48,18 @@ final class PreferansDeal
         $state['actor'] = PreferansSeats::cutter(Seats::ids($game->setup), $state['dealer']);
     }
 
-    public static function cut(PreferansGame $game, int $count): void
+    public function cut(int $count): void
     {
+        $game = $this->game;
         $game->dealer->cut($game->table->deck, $game->state['actor'], $count);
         $game->state['cut'] = $count;
         $game->state['phase'] = 'deal';
         $game->state['actor'] = $game->state['dealer'];
     }
 
-    public static function give(PreferansGame $game): void
+    public function give(): void
     {
+        $game = $this->game;
         $state = &$game->state;
         $ids = Seats::ids($game->setup);
         $game->dealer->complete($state['dealer']);

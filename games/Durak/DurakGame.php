@@ -22,8 +22,8 @@ final class DurakGame extends CardGame
 {
     public function view(Viewer $viewer): GameView
     {
-        if (DealFlow::pending($this)) {
-            return DealFlow::view($this, $viewer, $this->state['transfer'] ? 'Transfer Durak' : 'Throw-in Durak');
+        if ((new DealFlow($this))->pending()) {
+            return (new DealFlow($this))->view($viewer, $this->state['transfer'] ? 'Transfer Durak' : 'Throw-in Durak');
         }
         $state = $this->state;
         $lines = ['Hand: ' . $state['hand'] . '/' . $this->setup->options['hands'], 'Exposed trump: ' . $state['trump_card'],
@@ -136,9 +136,9 @@ final class DurakGame extends CardGame
 
     protected function apply(string $actor, string $action, array $arguments): void
     {
-        if (DealFlow::pending($this)) {
-            if (DealFlow::act($this, $actor, $action, $arguments)) {
-                DurakPlay::deal($this);
+        if ((new DealFlow($this))->pending()) {
+            if ((new DealFlow($this))->act($actor, $action, $arguments)) {
+                (new DurakPlay($this))->deal();
             }
 
             return;
@@ -146,22 +146,22 @@ final class DurakGame extends CardGame
         switch ($action) {
             case 'attack':
             case 'transfer':
-                DurakPlay::attack($this, $actor, $arguments['cards'], $action === 'transfer');
+                (new DurakPlay($this))->attack($actor, $arguments['cards'], $action === 'transfer');
                 break;
             case 'defend':
-                DurakPlay::defend($this, $arguments['attack'], $arguments['card']);
+                (new DurakPlay($this))->defend($arguments['attack'], $arguments['card']);
                 break;
             case 'take':
                 $this->state['taking'] = true;
                 $this->state['passed'] = [];
-                DurakPlay::offer($this);
+                (new DurakPlay($this))->offer();
                 break;
             case 'pass':
                 $this->state['passed'][] = $actor;
-                DurakPlay::offer($this);
+                (new DurakPlay($this))->offer();
                 break;
             case 'next':
-                DurakDeal::prepare($this, true);
+                (new DurakDeal($this))->prepare(true);
                 break;
         }
     }

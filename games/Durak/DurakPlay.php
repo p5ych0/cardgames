@@ -8,10 +8,15 @@ use DomainException;
 use P5ych0\CardGames\Games\Common\Cards;
 use P5ych0\CardGames\Games\Common\Seats;
 
-final class DurakPlay
+final readonly class DurakPlay
 {
-    public static function deal(DurakGame $game): void
+    public function __construct(private DurakGame $game)
     {
+    }
+
+    public function deal(): void
+    {
+        $game = $this->game;
         $ids = Seats::ids($game->setup);
         $last = $game->state['history'] === [] ? '' : $game->state['history'][array_key_last($game->state['history'])];
         $game->state['active'] = $ids;
@@ -45,11 +50,12 @@ final class DurakPlay
         if ($last !== '') {
             $attacker = Seats::next($ids, $last, $ids);
         }
-        self::bout($game, $attacker);
+        $this->bout($attacker);
     }
 
-    public static function attack(DurakGame $game, string $actor, array $values, bool $transfer = false): void
+    public function attack(string $actor, array $values, bool $transfer = false): void
     {
+        $game = $this->game;
         $cards = array_map(static fn (string $value): int => $game->table->select($value, Seats::hand($actor)), $values);
         $allowed = $transfer ? DurakRules::transferCards($game) : DurakRules::attackCards($game, $actor);
         if (array_diff($cards, $allowed) !== []) {
@@ -77,15 +83,16 @@ final class DurakPlay
             $game->state['limit'] = $limit;
         }
         if ($game->state['taking']) {
-            self::offer($game);
+            $this->offer();
         } else {
             $game->state['phase'] = 'defend';
             $game->state['actor'] = $game->state['defender'];
         }
     }
 
-    public static function defend(DurakGame $game, string $attack, string $cover): void
+    public function defend(string $attack, string $cover): void
     {
+        $game = $this->game;
         $a = $game->table->select($attack, 'attack');
         $c = $game->table->select($cover, Seats::hand($game->state['defender']));
         if (!in_array($a, DurakRules::uncovered($game), true) || !Cards::beats($game->table->code($c), $game->table->code($a), $game->state['trump'])) {
@@ -94,11 +101,12 @@ final class DurakPlay
         $game->table->move($c, Seats::hand($game->state['defender']), 'cover');
         $game->state['covered'][$a] = $c;
         $game->state['passed'] = [];
-        self::offer($game);
+        $this->offer();
     }
 
-    public static function offer(DurakGame $game): void
+    public function offer(): void
     {
+        $game = $this->game;
         if (count($game->table->ids('attack')) < $game->state['limit']) {
             foreach (DurakRules::throwers($game) as $id) {
                 if (!in_array($id, $game->state['passed'], true)) {
@@ -115,11 +123,12 @@ final class DurakPlay
 
             return;
         }
-        self::finishBout($game);
+        $this->finishBout();
     }
 
-    private static function finishBout(DurakGame $game): void
+    private function finishBout(): void
     {
+        $game = $this->game;
         $state = $game->state;
         foreach (['attack', 'cover'] as $zone) {
             if ($state['taking']) {
@@ -150,11 +159,12 @@ final class DurakPlay
         ++$game->state['bout'];
         $attacker = !$state['taking'] && in_array($state['defender'], $game->state['active'], true)
             ? $state['defender'] : Seats::next($ids, $state['defender'], $game->state['active']);
-        self::bout($game, $attacker);
+        $this->bout($attacker);
     }
 
-    private static function bout(DurakGame $game, string $attacker): void
+    private function bout(string $attacker): void
     {
+        $game = $this->game;
         $game->state['attacker'] = $game->state['original'] = $game->state['actor'] = $attacker;
         $game->state['defender'] = Seats::next(Seats::ids($game->setup), $attacker, $game->state['active']);
         $game->state['limit'] = min(DurakRules::cap($game), count($game->table->ids(Seats::hand($game->state['defender']))));

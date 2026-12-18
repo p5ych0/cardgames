@@ -5,13 +5,17 @@ declare(strict_types=1);
 namespace P5ych0\CardGames\Games\TwentyOne;
 
 use P5ych0\CardGames\Games\Common\Cards;
-use P5ych0\CardGames\Games\Common\DealFlow;
 use P5ych0\CardGames\Games\Common\Seats;
 
-final class BankingPlay
+final readonly class BankingPlay
 {
-    public static function round(TwentyOneGame $game, bool $next): void
+    public function __construct(private TwentyOneGame $game)
     {
+    }
+
+    public function round(bool $next): void
+    {
+        $game = $this->game;
         $state = &$game->state;
         $ids = Seats::ids($game->setup);
         if ($next) {
@@ -27,47 +31,50 @@ final class BankingPlay
         $state['hand_index'] = 0;
         $state['order'] = $state['blackjack'] ? $ids : array_values(array_filter(Seats::after($ids, $state['banker']), static fn (string $id): bool => $id !== $state['banker']));
         $state['pending'] = $state['order'];
-        [$seat, $cutter, $automatic] = BankingDeal::policy($game);
-        if (DealFlow::prepare($game, $seat, $cutter, 1, $automatic)) {
-            self::beginBetting($game);
+        if ((new BankingShoe($game))->prepare($next)) {
+            $this->beginBetting();
         }
     }
 
-    public static function beginBetting(TwentyOneGame $game): void
+    public function beginBetting(): void
     {
+        $game = $this->game;
         $game->state['phase'] = 'betting';
-        self::nextBet($game);
+        $this->nextBet();
     }
 
-    public static function bet(TwentyOneGame $game, string $actor, ?int $amount): void
+    public function bet(string $actor, ?int $amount): void
     {
+        $game = $this->game;
         if ($amount !== null) {
             $bet = 2 * $amount;
             $cover = $game->state['blackjack'] ? 3 * $amount : $bet;
-            BankingMoney::reserve($game, $actor, $bet, $cover);
+            (new BankingMoney($game))->reserve($actor, $bet, $cover);
             $game->state['hands'][$actor][] = self::hand(Seats::hand($actor) . '-0', $bet, $cover, false, false);
         }
         array_shift($game->state['pending']);
-        self::nextBet($game);
+        $this->nextBet();
     }
 
-    public static function insure(TwentyOneGame $game, string $actor, bool $accept): void
+    public function insure(string $actor, bool $accept): void
     {
+        $game = $this->game;
         if ($accept) {
             $bet = intdiv($game->state['hands'][$actor][0]['bet'], 2);
-            BankingMoney::reserve($game, $actor, $bet, 2 * $bet);
+            (new BankingMoney($game))->reserve($actor, $bet, 2 * $bet);
             $game->state['insurance'][$actor] = ['bet' => $bet];
         }
         array_shift($game->state['pending']);
         if ($game->state['pending'] === []) {
-            self::peek($game);
+            $this->peek();
         } else {
             $game->state['actor'] = $game->state['pending'][0];
         }
     }
 
-    public static function play(TwentyOneGame $game, string $actor, string $action): void
+    public function play(string $actor, string $action): void
     {
+        $game = $this->game;
         $state = &$game->state;
         if ($state['phase'] === 'bank') {
             if ($action === 'hit') {
@@ -77,39 +84,40 @@ final class BankingPlay
                     return;
                 }
             }
-            BankingMoney::settle($game);
+            (new BankingMoney($game))->settle();
 
             return;
         }
         $index = $state['hand_index'];
         $hand = &$state['hands'][$actor][$index];
         if ($action === 'split') {
-            self::split($game, $actor, $index);
+            $this->split($actor, $index);
         } elseif ($action === 'surrender') {
             $hand['status'] = 'surrender';
         } elseif ($action === 'stand') {
             $hand['status'] = 'stand';
         } else {
             if ($action === 'double') {
-                BankingMoney::reserve($game, $actor, $hand['bet'], $hand['bet']);
+                (new BankingMoney($game))->reserve($actor, $hand['bet'], $hand['bet']);
                 $hand['cover'] += $hand['bet'];
                 $hand['bet'] *= 2;
                 $hand['doubled'] = true;
             }
             $game->table->draw($hand['zone']);
-            self::mark($game, $hand);
+            $this->mark($hand);
             if ($action === 'double' && $hand['status'] === 'ready') {
                 $hand['status'] = 'stand';
             }
         }
-        self::players($game);
+        $this->players();
     }
 
-    private static function nextBet(TwentyOneGame $game): void
+    private function nextBet(): void
     {
+        $game = $this->game;
         while ($game->state['pending'] !== []) {
             $id = $game->state['pending'][0];
-            if (BankingMoney::maximum($game, $id) >= $game->setup->options['min-bet']) {
+            if ((new BankingMoney($game))->maximum($id) >= $game->setup->options['min-bet']) {
                 $game->state['actor'] = $id;
 
                 return;
@@ -118,7 +126,7 @@ final class BankingPlay
         }
         $betters = array_values(array_filter($game->state['order'], static fn (string $id): bool => $game->state['hands'][$id] !== []));
         if ($betters === []) {
-            BankingMoney::settle($game);
+            (new BankingMoney($game))->settle();
 
             return;
         }
@@ -129,19 +137,20 @@ final class BankingPlay
             $game->table->draw('dealer');
         }
         foreach ($betters as $id) {
-            self::mark($game, $game->state['hands'][$id][0]);
+            $this->mark($game->state['hands'][$id][0]);
         }
         if ($game->state['blackjack'] && $game->setup->options['insurance'] && Cards::rank($game->table->codes('dealer')[0]) === 14) {
             $game->state['phase'] = 'insurance';
             $game->state['pending'] = $betters;
             $game->state['actor'] = $betters[0];
         } else {
-            self::peek($game);
+            $this->peek();
         }
     }
 
-    private static function peek(TwentyOneGame $game): void
+    private function peek(): void
     {
+        $game = $this->game;
         $dealer = HandValue::of($game->table->codes('dealer'), $game->state['blackjack'], $game->setup->options);
         if ($dealer['natural']) {
             foreach ($game->state['hands'] as &$hands) {
@@ -149,14 +158,15 @@ final class BankingPlay
                     $hand['status'] = 'stand';
                 }
             }
-            BankingMoney::settle($game);
+            (new BankingMoney($game))->settle();
         } else {
-            self::players($game);
+            $this->players();
         }
     }
 
-    private static function players(TwentyOneGame $game): void
+    private function players(): void
     {
+        $game = $this->game;
         $game->state['pending'] = [];
         foreach ($game->state['order'] as $id) {
             foreach ($game->state['hands'][$id] as $index => $hand) {
@@ -189,23 +199,24 @@ final class BankingPlay
             }
             $game->table->draw('dealer');
         }
-        BankingMoney::settle($game);
+        (new BankingMoney($game))->settle();
     }
 
-    private static function split(TwentyOneGame $game, string $actor, int $index): void
+    private function split(string $actor, int $index): void
     {
+        $game = $this->game;
         $old = &$game->state['hands'][$actor][$index];
         $zone = Seats::hand($actor) . '-' . count($game->state['hands'][$actor]);
         $aces = Cards::rank($game->table->codes($old['zone'])[0]) === 14;
-        BankingMoney::reserve($game, $actor, $old['bet'], $old['bet']);
+        (new BankingMoney($game))->reserve($actor, $old['bet'], $old['bet']);
         $new = self::hand($zone, $old['bet'], $old['bet'], true, $aces);
         $old['split'] = true;
         $old['aces'] = $aces;
         $game->table->move($game->table->ids($old['zone'])[1], $old['zone'], $zone);
         $game->table->draw($old['zone']);
         $game->table->draw($zone);
-        self::mark($game, $old);
-        self::mark($game, $new);
+        $this->mark($old);
+        $this->mark($new);
         array_splice($game->state['hands'][$actor], $index + 1, 0, [$new]);
     }
 
@@ -214,8 +225,9 @@ final class BankingPlay
         return ['zone' => $zone, 'bet' => $bet, 'cover' => $cover, 'split' => $split, 'aces' => $aces, 'doubled' => false, 'status' => 'ready'];
     }
 
-    private static function mark(TwentyOneGame $game, array &$hand): void
+    private function mark(array &$hand): void
     {
+        $game = $this->game;
         $value = HandValue::of($game->table->codes($hand['zone']), $game->state['blackjack'], $game->setup->options, $hand['split']);
         if ($value['bust']) {
             $hand['status'] = 'bust';

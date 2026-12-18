@@ -10,11 +10,11 @@ when to assign or replace it and whether a human must cut the pack.
 | Profile | Dealer and replacement | Cutting policy |
 | --- | --- | --- |
 | Throw-in / transfer Durak | Last configured seat first; previous loser thereafter. After a draw, rotate clockwise. `dealer-order=clockwise` rotates after every hand. | No cut by default. The explicit house rule `cut=true` asks the previous seat to move 1 through pack size minus one cards. |
-| Sochi / Leningrad Preferans | Last configured seat first, then every real seat clockwise, including both seats at a two-player table. The four-player dealer sits out of ordinary play. | Required; previous real seat cuts 4-28 cards. The dummy never cuts or deals. |
+| Sochi / Leningrad Preferans | Last configured seat first, then every real seat clockwise, including both seats at a two-player table. The four-player dealer may return the last whist and take over one defender hand. | Required; previous real seat cuts 4-28 cards. The dummy never cuts or deals. |
 | Holdem, `dealer=players` (default) | Button seat deals; the button moves to the next funded seat. | `cut=true` by default; previous funded seat cuts 4-48 cards. |
 | Holdem, `dealer=house` | Automatic dealer stays assigned while the button moves independently. | Same optional cut, offered to the funded seat before the button. |
 | Ochko | Human banker deals. `rotate-bank=true` moves to the next sufficiently funded seat; `false` retains the banker. | `cut=true` by default; previous seat cuts 1-35 cards. |
-| Blackjack | Automatic house dealer. | `cut=true` by default; the offer rotates across configured participants each round. Range: 1 through shoe size minus one. |
+| Blackjack | Automatic house dealer. | `cut=true` by default; the offer rotates across configured participants at each new shoe, not on reused rounds. Range: 1 through shoe size minus one. |
 
 Durak's ordinary no-cut procedure and loser-deals rule follow
 [Pagat's dealing description](https://www.pagat.com/beating/podkidnoy_durak.html#deal).
@@ -26,9 +26,10 @@ The specific cut bounds and bank rotation above are explicit profiles, not a
 claim that every club or casino uses the same procedure.
 
 `cut=false` is available for Durak, Holdem, Ochko and Blackjack. Preferans always
-requires its cut. Blackjack currently starts a newly shuffled shoe each round;
-cutting that shuffled shoe is implemented, but an in-shoe penetration marker and
-playing successive rounds until that marker are not.
+requires its cut. Blackjack keeps the remaining shoe across rounds by default. The cut-card
+position is `penetration` percent of the pack count; reaching it completes the
+current round before a new shuffle and cut. A conservative capacity reserve may
+require an earlier shuffle. `continuous-shoe=false` selects per-round shuffling.
 
 ## Player-dealt hands
 

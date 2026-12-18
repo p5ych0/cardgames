@@ -14,6 +14,8 @@ final class Session
 
     public readonly string $gameId;
 
+    private bool $acting = false;
+
     /** Instances are constructed by GameRegistry after identity/setup validation. */
     public function __construct(
         private readonly GameModule $module,
@@ -51,6 +53,19 @@ final class Session
     }
 
     public function act(GameCommand $command): void
+    {
+        if ($this->acting) {
+            throw new DomainException('A command is already in progress for this session. Retry from a fresh view.');
+        }
+        $this->acting = true;
+        try {
+            $this->commit($command);
+        } finally {
+            $this->acting = false;
+        }
+    }
+
+    private function commit(GameCommand $command): void
     {
         if ($command->expectedRevision !== $this->revision) {
             throw new DomainException('The session changed. Read the current view before submitting another command.');

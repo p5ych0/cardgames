@@ -21,6 +21,7 @@ final class PreferansScore
         if ($record['contract'] === 'raspasy') {
             return self::raspasy($ledger, $record, $ids, $options, $leningrad);
         }
+        $record = PreferansDealerWhist::scoringRecord($record);
         $ledger['raspasy_streak'] = 0;
         $declarer = $record['declarer'];
         $price = Contracts::cost($record['contract']);
@@ -40,11 +41,23 @@ final class PreferansScore
             return $ledger;
         }
         if (count($ids) === 4) {
-            $bonus = $options['dealer-kitty'] ? self::kittyBonus($record['kitty']) : 0;
-            $ledger['whists'][$record['dealer']][$declarer] += ($missing + $bonus) * $whistPrice;
+            self::dealerPayments($ledger, $record, $options, $missing, $whistPrice);
         }
 
         return self::defence($ledger, $record, $ids, $options, $missing, $whistPrice);
+    }
+
+    private static function dealerPayments(array &$ledger, array $record, array $options, int $missing, int $price): void
+    {
+        $declarer = $record['declarer'];
+        $displaced = $record['dealer_hand'];
+        if ($displaced !== '' && $displaced !== $record['excluded']) {
+            $ledger['whists'][$displaced][$declarer] += $missing * $price;
+        }
+        $bonus = $options['dealer-kitty'] ? self::kittyBonus($record['kitty']) : 0;
+        // An active dealer already receives consolation through ordinary whist payments.
+        $consolation = $displaced === '' ? $missing : 0;
+        $ledger['whists'][$record['dealer']][$declarer] += ($consolation + $bonus) * $price;
     }
 
     private static function raspasy(array $ledger, array $record, array $ids, array $options, bool $leningrad): array
@@ -86,7 +99,7 @@ final class PreferansScore
 
             return $ledger;
         }
-        $sittingDealer = count($ids) === 4 ? $record['dealer'] : '';
+        $sittingDealer = count($ids) === 4 ? (($record['dealer_hand'] ?? '') ?: $record['dealer']) : '';
         $defenders = array_values(array_diff($ids, [$declarer, $sittingDealer]));
         $total = array_sum(array_intersect_key($record['tricks'], array_flip($defenders)));
         if (count($ids) === 2) {

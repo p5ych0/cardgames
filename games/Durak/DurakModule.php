@@ -4,22 +4,22 @@ declare(strict_types=1);
 
 namespace P5ych0\CardGames\Games\Durak;
 
-use P5ych0\CardGames\Game\Game;
 use P5ych0\CardGames\Components\Dealer;
-use P5ych0\CardGames\Runtime\ShuffleCatalog;
+use P5ych0\CardGames\Game\Game;
 use P5ych0\CardGames\Game\GameDefinition;
 use P5ych0\CardGames\Game\GameModule;
 use P5ych0\CardGames\Game\GameSetup;
 use P5ych0\CardGames\Game\ModelIdentity;
 use P5ych0\CardGames\Game\PlayerLimits;
-use P5ych0\CardGames\Games\Common\CardTable;
 use P5ych0\CardGames\Games\Common\Cards;
+use P5ych0\CardGames\Games\Common\CardTable;
 use P5ych0\CardGames\Games\Common\Seats;
 use P5ych0\CardGames\Games\Common\State;
 use P5ych0\CardGames\Input\Field;
 use P5ych0\CardGames\Input\InputSchema;
 use P5ych0\CardGames\Input\InputType;
 use P5ych0\CardGames\Runtime\GameServices;
+use P5ych0\CardGames\Runtime\ShuffleCatalog;
 
 final readonly class DurakModule implements GameModule
 {
@@ -71,7 +71,7 @@ final readonly class DurakModule implements GameModule
     {
         $table = CardTable::unshuffled(Cards::pack((int) $setup->options['pack']), $this->zones($setup));
         $game = new DurakGame($setup, $services, $table, DurakRules::initial($setup, $this->transfer), new Dealer(Seats::ids($setup), $this->shufflers));
-        DurakDeal::prepare($game, false);
+        (new DurakDeal($game))->prepare(false);
 
         return $game;
     }

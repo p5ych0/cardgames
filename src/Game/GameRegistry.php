@@ -14,12 +14,12 @@ use P5ych0\CardGames\Support\Validate;
 
 final class GameRegistry
 {
-    /** @var array<string, GameModule> */
+    /** @var array<string, ModuleRegistration> */
     private array $modules = [];
     /** @var array<string, GameDefinition> */
     private array $definitions = [];
 
-    /** @param list<GameModule> $modules
+    /** @param list<GameModule|Closure(): GameModule> $modules
      *  @param (Closure(): RandomStream)|null $randomFactory
      */
     public function __construct(
@@ -28,16 +28,13 @@ final class GameRegistry
         private readonly ?Closure $randomFactory = null,
     ) {
         foreach ($modules as $module) {
-            if (!$module instanceof GameModule) {
-                throw new InvalidArgumentException('Register GameModule objects only.');
-            }
-            $definition = $module->definition();
-            $id = $definition->identity->id;
+            $registration = new ModuleRegistration($module);
+            $id = $registration->definition->identity->id;
             if (isset($this->modules[$id])) {
                 throw new InvalidArgumentException('Game IDs must be unique.');
             }
-            $this->modules[$id] = $module;
-            $this->definitions[$id] = $definition;
+            $this->modules[$id] = $registration;
+            $this->definitions[$id] = $registration->definition;
         }
     }
 
@@ -65,13 +62,14 @@ final class GameRegistry
     {
         $definition = $this->definition($id);
         $setup ??= GameSetup::numbered($definition->players->default);
-        $setup = $this->validatedSetup($id, $setup, true);
+        $module = $this->modules[$id]->create();
+        $setup = $this->validatedSetup($module, $setup, true);
         $random = $this->randomFactory === null ? RandomStream::secure() : ($this->randomFactory)();
-        $services = new GameServices($random, $this->clock);
-        $game = $this->modules[$id]->start($setup, $services);
-        $validated = GameRestorer::restore($this->modules[$id], $setup, $game->snapshot(), $services);
+        $services = new GameServices(RandomStream::restore($random->snapshot()), $this->clock);
+        $game = $module->start($setup, $services);
+        $validated = GameRestorer::restore($module, $setup, $game->snapshot(), $services);
 
-        return new Session($this->modules[$id], $definition, $setup, $services, $validated);
+        return new Session($module, $definition, $setup, $services, $validated);
     }
 
     public function restore(array $snapshot): Session
@@ -88,25 +86,26 @@ final class GameRegistry
         if ($identity->toArray() !== $definition->identity->toArray()) {
             throw new InvalidArgumentException('The saved ruleset, catalog or state schema is incompatible with this model.');
         }
-        $setup = $this->validatedSetup($identity->id, GameSetup::fromArray($snapshot['setup']), false);
+        $module = $this->modules[$identity->id]->create();
+        $setup = $this->validatedSetup($module, GameSetup::fromArray($snapshot['setup']), false);
         $services = new GameServices(RandomStream::restore($snapshot['random']), $this->clock);
 
         return new Session(
-            $this->modules[$identity->id],
+            $module,
             $definition,
             $setup,
             $services,
-            GameRestorer::restore($this->modules[$identity->id], $setup, $snapshot['state'], $services),
+            GameRestorer::restore($module, $setup, $snapshot['state'], $services),
             $snapshot['revision']
         );
     }
 
-    private function validatedSetup(string $id, GameSetup $setup, bool $defaults): GameSetup
+    private function validatedSetup(GameModule $module, GameSetup $setup, bool $defaults): GameSetup
     {
-        $definition = $this->definition($id);
+        $definition = $this->definition($module->definition()->identity->id);
         $definition->players->requireCount(count($setup->players));
         $normalized = new GameSetup($setup->players, $definition->options->normalize($setup->options, $defaults));
-        $this->modules[$id]->validateSetup($normalized);
+        $module->validateSetup($normalized);
 
         return $normalized;
     }

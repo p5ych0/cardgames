@@ -13,6 +13,24 @@ final class PreferansTableScoreTest extends TestCase
 {
     private const array IDS = ['a', 'b', 'c', 'd'];
 
+    public function testReturningDealerOwnsTricksAndLiabilityWithoutDuplicateConsolation(): void
+    {
+        foreach ([false, true] as $leningrad) {
+            $record = [...$this->record(), 'dealer_hand' => 'b', 'dealer_offer' => 'half',
+                'whisters' => ['d'], 'half_whister' => 'c', 'excluded' => 'c',
+                'tricks' => ['a' => 5, 'b' => 2, 'c' => 3, 'd' => 0]];
+            $ledger = $this->score($record, $leningrad);
+            self::assertSame($leningrad ? 24 : 12, $ledger['whists']['d']['a']);
+            self::assertSame($leningrad ? 4 : 2, $ledger['whists']['b']['a']);
+            self::assertSame(0, $ledger['whists']['c']['a']);
+            $record['tricks'] = ['a' => 8, 'b' => 1, 'c' => 1, 'd' => 0];
+            $ledger = $this->score($record, $leningrad);
+            self::assertSame(4, $ledger['mountain']['d']);
+            self::assertSame(0, $ledger['mountain']['b']);
+            self::assertSame(0, $ledger['mountain']['c']);
+        }
+    }
+
     public function testDealerGetsConsolationButDoesNotShareWhisterTricks(): void
     {
         foreach ([false, true] as $leningrad) {

@@ -17,7 +17,7 @@ final class JsonSessionStore implements SessionStore
     private const int MAX_BYTES = 1048576;
     private readonly string $directory;
 
-    public function __construct(string $directory, private readonly GameRegistry $registry)
+    public function __construct(string $directory, private readonly GameRegistry $registry, private readonly bool $waitForLock = false)
     {
         $directory = rtrim($directory, '/');
         if ($directory === '' || str_contains($directory, "\0") || str_contains($directory, '://')) {
@@ -71,24 +71,19 @@ final class JsonSessionStore implements SessionStore
         self::requirePrivatePath($this->directory, true);
         $path = $this->directory . '/' . $name . '.json';
         $lockPath = $this->directory . '/.' . $name . '.lock';
-        $mask = umask(0077);
-        try {
-            $lock = @fopen($lockPath, 'x+b');
-        } finally {
-            umask($mask);
-        }
-        if ($lock === false) {
-            self::requirePrivatePath($lockPath);
+        $lock = PrivateLock::create($lockPath);
+        if ($lock === null) {
+            self::requirePrivatePath($lockPath, allowLinked: true);
             $lock = @fopen($lockPath, 'r+b');
         }
         if ($lock === false) {
             throw new RuntimeException('Cannot open the checkpoint lock.');
         }
         try {
-            self::requireSameFile($lockPath, $lock);
-            if (!@flock($lock, $mode)) {
-                throw new RuntimeException('Cannot lock the checkpoint.');
+            if (!@flock($lock, $mode | ($this->waitForLock ? 0 : LOCK_NB))) {
+                throw new CheckpointBusy('The checkpoint is busy. Retry the complete transaction later.');
             }
+            self::requireSameFile($lockPath, $lock);
 
             return $operation($path);
         } finally {
@@ -166,14 +161,14 @@ final class JsonSessionStore implements SessionStore
         }
     }
 
-    private static function requirePrivatePath(string $path, bool $directory = false): array
+    private static function requirePrivatePath(string $path, bool $directory = false, bool $allowLinked = false): array
     {
         clearstatcache(true, $path);
         $stat = @lstat($path);
         $type = $directory ? 0040000 : 0100000;
         $permissions = $directory ? 0700 : 0600;
         if ($stat === false || ($stat['mode'] & 0170000) !== $type
-            || ($stat['mode'] & 0777) !== $permissions || (!$directory && $stat['nlink'] !== 1)
+            || ($stat['mode'] & 0777) !== $permissions || (!$directory && !$allowLinked && $stat['nlink'] !== 1)
         ) {
             throw new InvalidArgumentException('Storage must use a private directory (0700) and regular files (0600).');
         }

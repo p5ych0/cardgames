@@ -47,7 +47,7 @@ final class BankingView
     {
         $state = $game->state;
         $lines = ['Round: ' . $state['hand'] . '/' . $game->setup->options['hands'], 'Bank: ' . ($state['banker'] ?: 'automatic house'),
-            'Stakes use whole chips; payouts may include half chips.', 'Bank free chips: ' . self::chips($state['chips'][BankingMoney::bank($game)])];
+            'Stakes use whole chips; payouts may include half chips.', 'Bank free chips: ' . self::chips($state['chips'][(new BankingMoney($game))->bank()])];
         if (!$boundary) {
             $lines[] = 'To act: ' . $state['actor'] . ($state['phase'] === 'player' ? '; hand ' . ($state['hand_index'] + 1) : '');
         }

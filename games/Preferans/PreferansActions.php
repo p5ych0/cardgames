@@ -28,6 +28,7 @@ final class PreferansActions
                 new Field('count', 'Number of cards to cut', InputType::Integer, minimum: 4, maximum: 28),
             ))],
             'deal' => [new ActionDefinition('deal', 'Deal five circuits of pairs and a two-card kitty')],
+            'dealer-offer', 'dealer-decision' => (new PreferansDealerWhist($game))->actions(),
             'auction' => self::auction($game),
             'declare' => self::declare($game, $actor),
             'play' => self::play($game),
@@ -66,7 +67,7 @@ final class PreferansActions
     private static function auction(PreferansGame $game): array
     {
         $bidders = PreferansSeats::bidders(Seats::ids($game->setup), $game->state['dealer']);
-        $choices = Auction::choices(PreferansPlay::auction($game), $bidders, $bidders[0], PreferansPlay::minimum($game));
+        $choices = Auction::choices((new PreferansPlay($game))->auction(), $bidders, $bidders[0], (new PreferansPlay($game))->minimum());
         $actions = [new ActionDefinition('pass', 'Pass for the rest of this auction')];
         if ($choices !== []) {
             $actions[] = new ActionDefinition('bid', 'Bid a contract', new InputSchema(
@@ -79,7 +80,7 @@ final class PreferansActions
 
     private static function declare(PreferansGame $game, string $actor): array
     {
-        $auction = PreferansPlay::auction($game);
+        $auction = (new PreferansPlay($game))->auction();
         $bid = array_keys(Contracts::all())[$auction['high']];
         $choices = array_filter(Contracts::all(), static fn (string $contract): bool => $bid === 'misere'
             ? $contract === 'misere'
@@ -103,7 +104,7 @@ final class PreferansActions
         $zone = Seats::hand($game->state['turn']);
         $hand = array_combine($game->table->ids($zone), $game->table->codes($zone));
         $played = array_map($game->table->code(...), $game->state['trick']);
-        $legal = Tricks::legal($hand, $played, PreferansPlay::forced($game), Contracts::trump($game->state['contract']));
+        $legal = Tricks::legal($hand, $played, (new PreferansPlay($game))->forced(), Contracts::trump($game->state['contract']));
 
         return [new ActionDefinition('play', 'Play from ' . $game->state['turn'] . ' hand', new InputSchema(
             new Field('card', 'Legal card', InputType::Choice, choices: $game->table->choices($zone, array_keys($legal))),
@@ -113,13 +114,13 @@ final class PreferansActions
     private static function defence(PreferansGame $game, string $actor): array
     {
         $state = $game->state;
-        $defenders = PreferansPlay::defenders($game);
+        $defenders = (new PreferansPlay($game))->defenders();
         $actions = $state['phase'] === 'mode'
             ? [new ActionDefinition('open', 'Open both defender hands; control both'),
                 new ActionDefinition('closed', 'Defend with private hands')]
             : [new ActionDefinition('whist', 'Whist'), new ActionDefinition('pass', 'Pass on whisting')];
         $secondDefenderAfterPass = $actor === ($defenders[1] ?? '') && $state['whists'][$defenders[0]] === 'pass';
-        $gentlemanOffer = $game->setup->options['gentleman'] && $actor === $defenders[0] && $state['excluded'] === '';
+        $gentlemanOffer = $game->setup->options['gentleman'] && $actor === $defenders[0] && $state['excluded'] === '' && $state['dealer_offer'] === '';
         $mayOfferHalf = count($game->setup->players) === 2
             || ($state['phase'] === 'whist' ? $secondDefenderAfterPass : $gentlemanOffer);
         if ($mayOfferHalf && Contracts::quota($state['contract']) >= 2) {

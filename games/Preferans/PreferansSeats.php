@@ -65,6 +65,7 @@ final class PreferansSeats
         $whisters = array_keys(array_filter($state['whists'], static fn (string $choice): bool => $choice === 'whist'));
 
         return $state['open'] && count($whisters) === 1 && $state['turn'] !== $state['declarer']
-            ? $whisters[0] : $state['turn'];
+            ? $whisters[0] : (($state['dealer_hand'] ?? '') === $state['turn'] && in_array($state['dealer'], $whisters, true)
+                ? $state['dealer'] : $state['turn']);
     }
 }

@@ -1,6 +1,6 @@
 # CardGames
 
-[![CI](https://github.com/p5ych0/cardgames/actions/workflows/ci.yml/badge.svg)](https://github.com/p5ych0/cardgames/actions/workflows/ci.yml) [![Coverage](https://img.shields.io/badge/coverage-98.82%25-brightgreen)](#development-and-coverage)
+[![CI](https://github.com/p5ych0/cardgames/actions/workflows/ci.yml/badge.svg)](https://github.com/p5ych0/cardgames/actions/workflows/ci.yml) [![Coverage](https://img.shields.io/badge/coverage-98.79%25-brightgreen)](#development-and-coverage)
 [![PHP](https://img.shields.io/badge/PHP-8.5%2B-777BB4)](composer.json)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 
@@ -254,10 +254,10 @@ Validated with PHP 8.5.11, PHPUnit 13.5.4 and PCOV 1.0.12:
 
 | Check | Result |
 | --- | --- |
-| PHPUnit | 616 tests, 6566 assertions |
+| PHPUnit | 642 tests, 6853 assertions |
 | Failures / errors / skipped | 0 / 0 / 0 |
-| Backend rules | 157 PHP files, 0 violations |
-| Line coverage | 98.82% (3262/3301) |
+| Backend rules | 167 PHP files, 0 violations |
+| Line coverage | 98.79% (3509/3552) |
 
 Both commands run through Docker Compose without modifying the source tree or
 installing host dependencies. Checks include platform and Composer validation,
@@ -287,6 +287,15 @@ Composer installs the revision in `composer.lock`, including CardDeck. The VCS
 repository entry allows installation before a tagged Packagist release. Updating
 dependencies is an explicit maintenance operation; `composer install` does not
 follow CardDeck's latest `main` automatically.
+
+## Long-lived workers
+
+Session state and random streams are isolated. Stateful game operations use
+instance services; pure calculators may remain static. Custom model factories
+create session-owned modules. See [worker safety and Octane integration](docs/WORKER-SAFETY.md)
+for lifetime contracts, concurrency tests and persistence limits.
+
+Contributor budgets and mandatory checks are in [AGENTS.md](AGENTS.md).
 
 ## License
 

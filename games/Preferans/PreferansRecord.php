@@ -19,15 +19,15 @@ final class PreferansRecord
             $remaining[$id] = $game->table->codes(Seats::hand($id));
         }
 
-        return ['shuffle_type' => $state['shuffle_type'], 'dealer' => $state['dealer'], 'cut' => $state['cut'], 'deal_order' => $state['deal_order'], 'first' => $state['first'], 'minimum' => $state['auction_min'], 'bids' => $state['bids'],
+        return ['dealer_hand' => $state['dealer_hand'], 'dealer_offer' => $state['dealer_offer'], 'shuffle_type' => $state['shuffle_type'], 'dealer' => $state['dealer'], 'cut' => $state['cut'], 'deal_order' => $state['deal_order'], 'first' => $state['first'], 'minimum' => $state['auction_min'], 'bids' => $state['bids'],
             'contract' => $state['contract'], 'declarer' => $state['declarer'], 'kitty' => $state['kitty'],
             'discard' => $game->table->codes('discard'), 'remaining' => $remaining, 'log' => $state['log'], 'tricks' => $state['tricks'],
-            'whisters' => PreferansPlay::whisters($game), 'half_whister' => $state['half_whister'], 'excluded' => $state['excluded'], 'resolution' => $resolution];
+            'whisters' => (new PreferansPlay($game))->whisters(), 'half_whister' => $state['half_whister'], 'excluded' => $state['excluded'], 'resolution' => $resolution];
     }
 
     public static function validate(array $record, array $ids, int $minimum, bool $running = false): void
     {
-        State::shape($record, ['shuffle_type' => '', 'dealer' => '', 'cut' => 0, 'deal_order' => [], 'first' => '', 'minimum' => 0, 'bids' => [], 'contract' => '', 'declarer' => '', 'kitty' => [],
+        State::shape($record, ['dealer_hand' => '', 'dealer_offer' => '', 'shuffle_type' => '', 'dealer' => '', 'cut' => 0, 'deal_order' => [], 'first' => '', 'minimum' => 0, 'bids' => [], 'contract' => '', 'declarer' => '', 'kitty' => [],
             'discard' => [], 'remaining' => [], 'log' => [], 'tricks' => [], 'whisters' => [], 'half_whister' => '', 'excluded' => '', 'resolution' => '']);
         State::require(in_array($record['dealer'], $ids, true) && $record['minimum'] === $minimum);
         State::integer($record['cut'], 4, 28);
@@ -37,6 +37,7 @@ final class PreferansRecord
         State::require($auction['complete'] && $auction['leader'] === $record['declarer']);
         self::contract($record, $ids, $auction);
         self::resolution($record, $running);
+        PreferansDealerWhist::validateRecord($record, $ids);
         self::defence($record, $bidders, $running);
         self::tricks($record, $ids);
     }
@@ -74,7 +75,7 @@ final class PreferansRecord
     {
         $raspasy = $record['contract'] === 'raspasy';
         $defenders = array_values(array_diff($bidders, [$record['declarer']]));
-        State::subset($record['whisters'], $defenders);
+        State::subset($record['whisters'], [...$defenders, ...($record['dealer_hand'] !== '' ? [$record['dealer']] : [])]);
         State::require($record['half_whister'] === '' || in_array($record['half_whister'], $defenders, true));
         State::require($record['excluded'] === '' || in_array($record['excluded'], $defenders, true));
         if ($raspasy || $record['contract'] === 'misere') {

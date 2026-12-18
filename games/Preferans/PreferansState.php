@@ -19,7 +19,7 @@ final class PreferansState
             'shuffle_type' => '', 'shuffle_choices' => array_fill_keys($ids, ''),
             'actor' => $ids[0], 'turn' => $ids[0], 'auction_min' => 0, 'bids' => [], 'trick' => [], 'log' => [], 'kitty' => [], 'votes' => [],
             'whists' => array_fill_keys(PreferansSeats::slots($ids), ''), 'tricks' => array_fill_keys(PreferansSeats::slots($ids), 0), 'contract' => '', 'declarer' => '',
-            'half_whister' => '', 'excluded' => '', 'open' => false, 'ended_early' => false,
+            'dealer_hand' => '', 'dealer_offer' => '', 'half_whister' => '', 'excluded' => '', 'open' => false, 'ended_early' => false,
             'ledger' => PreferansScore::initial($ids), 'history' => []];
     }
 
@@ -29,6 +29,7 @@ final class PreferansState
         $ids = Seats::ids($game->setup);
         State::shape($state, self::initial($game->setup, $leningrad));
         self::positions($game, $ids, $leningrad);
+        (new PreferansDealerWhist($game))->validate();
         $boundary = in_array($state['phase'], ['between', 'finished'], true);
         [$ledger, $prior] = self::history($game, $ids, $boundary);
         State::require($state['ledger'] === $ledger);
@@ -52,7 +53,7 @@ final class PreferansState
     private static function positions(PreferansGame $game, array $ids, bool $leningrad): void
     {
         $state = $game->state;
-        $phases = ['shuffle', 'cut', 'deal', 'auction', 'declare', 'whist', 'mode', 'half', 'play', 'between', 'finished'];
+        $phases = ['shuffle', 'cut', 'deal', 'auction', 'declare', 'whist', 'mode', 'half', 'dealer-offer', 'dealer-decision', 'play', 'between', 'finished'];
         State::require($state['leningrad'] === $leningrad && in_array($state['phase'], $phases, true));
         State::integer($state['hand'], 1, $game->setup->options['hands']);
         $slots = PreferansSeats::slots($ids);
@@ -66,7 +67,7 @@ final class PreferansState
         }
         State::integers($state['tricks'], $slots, 0, 10);
         foreach (array_diff($slots, PreferansSeats::bidders($ids, $state['dealer'])) as $id) {
-            State::require($state['whists'][$id] === '');
+            State::require($state['whists'][$id] === '' || (count($ids) === 4 && $state['dealer_offer'] !== ''));
         }
         State::require($game->table->deck->discarded() === []);
     }
@@ -94,7 +95,7 @@ final class PreferansState
         $state = $game->state;
         State::require($game->table->deck->isEmpty());
         State::integer($state['cut'], 4, 28);
-        $auction = PreferansPlay::auction($game);
+        $auction = (new PreferansPlay($game))->auction();
         if ($state['phase'] === 'auction') {
             State::require(!$auction['complete'] && $state['actor'] === $auction['actor'] && $state['declarer'] === '' && $state['contract'] === '' && $state['kitty'] === []);
         } else {
@@ -152,11 +153,14 @@ final class PreferansState
     {
         $state = $game->state;
         State::require($state['log'] === [] && $state['trick'] === [] && Contracts::level($state['contract']) >= 6);
-        $defenders = PreferansPlay::defenders($game);
-        State::require(in_array($state['actor'], $defenders, true));
+        $defenders = (new PreferansPlay($game))->defenders();
+        if (in_array($state['phase'], ['dealer-offer', 'dealer-decision'], true)) {
+            return;
+        }
+        State::require(in_array($state['actor'], [...$defenders, ...($state['dealer_hand'] !== '' ? [$state['dealer']] : [])], true));
         if ($state['phase'] === 'mode') {
             State::require(count($ids) !== 2);
-            State::require(PreferansPlay::whisters($game) === [$state['actor']]);
+            State::require((new PreferansPlay($game))->whisters() === [$state['actor']]);
         } elseif ($state['phase'] === 'half') {
             State::require(count($ids) !== 2);
             State::require(Contracts::quota($state['contract']) >= 2 && $state['half_whister'] !== ''
@@ -204,7 +208,7 @@ final class PreferansState
         foreach (['deal_order', 'bids', 'trick', 'log', 'kitty', 'votes'] as $key) {
             State::require($state[$key] === []);
         }
-        foreach (['contract', 'declarer', 'half_whister', 'excluded'] as $key) {
+        foreach (['contract', 'declarer', 'half_whister', 'excluded', 'dealer_hand', 'dealer_offer'] as $key) {
             State::require($state[$key] === '');
         }
         State::require(array_sum($state['tricks']) === 0 && array_filter($state['whists']) === []);
@@ -233,11 +237,11 @@ final class PreferansState
             if (count($order) === 4 && $id === $state['dealer']) {
                 State::require($code === $state['kitty'][count($state['log'])]);
             } else {
-                State::require(in_array($code, Tricks::legal($record['remaining'][$id], $played, PreferansPlay::forced($game), Contracts::trump($state['contract'])), true));
+                State::require(in_array($code, Tricks::legal($record['remaining'][$id], $played, (new PreferansPlay($game))->forced(), Contracts::trump($state['contract'])), true));
             }
             $played[$id] = $code;
         }
-        $whisters = PreferansPlay::whisters($game);
+        $whisters = (new PreferansPlay($game))->whisters();
         if (in_array($state['contract'], ['misere', 'raspasy'], true)) {
             State::require(array_filter($state['whists']) === [] && $state['half_whister'] === '' && $state['excluded'] === '');
         }

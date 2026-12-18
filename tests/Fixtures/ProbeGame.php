@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace P5ych0\CardGames\Tests\Fixtures;
 
+use Closure;
 use DomainException;
 use P5ych0\CardGames\Game\ActionDefinition;
 use P5ych0\CardGames\Game\Game;
@@ -21,6 +22,7 @@ final class ProbeGame implements Game
         private readonly GameServices $services,
         private readonly bool $mutatingView,
         private readonly bool $spectatorActions,
+        private readonly ?Closure $onAct = null,
     ) {
     }
 
@@ -43,6 +45,8 @@ final class ProbeGame implements Game
 
     public function act(GameCommand $command): void
     {
+        ($this->onAct ?? static function (): void {
+        })();
         ++$this->value;
         $this->services->random->integer(0, 10);
         if ($command->action === 'fail') {

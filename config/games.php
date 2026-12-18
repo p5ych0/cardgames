@@ -11,14 +11,14 @@ use P5ych0\CardGames\Games\Holdem\HoldemModule;
 use P5ych0\CardGames\Games\Preferans\PreferansModule;
 use P5ych0\CardGames\Games\TwentyOne\TwentyOneModule;
 
-// Register trusted model objects here, including models from Composer packages.
+// Factories create session-owned modules, including models from Composer packages.
 return new GameRegistry([
-    new TrainerModule(),
-    new DurakModule(),
-    new DurakModule(transfer: true),
-    new PreferansModule(),
-    new PreferansModule(leningrad: true),
-    new HoldemModule(),
-    new TwentyOneModule(),
-    new TwentyOneModule(blackjack: true),
+    static fn (): TrainerModule => new TrainerModule(),
+    static fn (): DurakModule => new DurakModule(),
+    static fn (): DurakModule => new DurakModule(transfer: true),
+    static fn (): PreferansModule => new PreferansModule(),
+    static fn (): PreferansModule => new PreferansModule(leningrad: true),
+    static fn (): HoldemModule => new HoldemModule(),
+    static fn (): TwentyOneModule => new TwentyOneModule(),
+    static fn (): TwentyOneModule => new TwentyOneModule(blackjack: true),
 ]);

@@ -13,26 +13,33 @@ use P5ych0\CardGames\Input\Field;
 use P5ych0\CardGames\Input\InputSchema;
 use P5ych0\CardGames\Input\InputType;
 
-final class DealFlow
+final readonly class DealFlow
 {
-    public static function prepare(CardGame $game, string $seat, ?string $cutter, int $minimum = 1, ?string $automatic = null): bool
+    public function __construct(private CardGame $game)
     {
+    }
+
+    public function prepare(string $seat, ?string $cutter, int $minimum = 1, ?string $automatic = null): bool
+    {
+        $game = $this->game;
         $game->table->collect();
         $game->dealer->begin($seat, $cutter, $minimum, count($game->table->deck->stock()) - $minimum);
         if ($automatic !== null) {
             $game->dealer->shuffle($game->table->deck, $game->services->random, $seat, $automatic);
         }
 
-        return self::advance($game);
+        return $this->advance();
     }
 
-    public static function pending(CardGame $game): bool
+    public function pending(): bool
     {
+        $game = $this->game;
         return in_array($game->state['phase'], ['shuffle', 'cut', 'deal'], true);
     }
 
-    public static function act(CardGame $game, string $actor, string $action, array $arguments): bool
+    public function act(string $actor, string $action, array $arguments): bool
     {
+        $game = $this->game;
         match ($action) {
             'shuffle' => $game->dealer->shuffle($game->table->deck, $game->services->random, $actor, $arguments['type']),
             'keep-shuffle' => $game->dealer->shuffle($game->table->deck, $game->services->random, $actor, $game->dealer->previousChoice($actor)),
@@ -40,11 +47,12 @@ final class DealFlow
             'deal' => $game->dealer->complete($actor),
         };
 
-        return self::advance($game);
+        return $this->advance();
     }
 
-    private static function advance(CardGame $game): bool
+    private function advance(): bool
     {
+        $game = $this->game;
         $round = $game->dealer->current();
         if ($round['seat'] === Dealer::HOUSE && $round['phase'] === 'deal') {
             $game->dealer->complete(Dealer::HOUSE);
@@ -59,8 +67,9 @@ final class DealFlow
         return false;
     }
 
-    public static function view(CardGame $game, Viewer $viewer, string $title): GameView
+    public function view(Viewer $viewer, string $title): GameView
     {
+        $game = $this->game;
         if ($viewer->playerId !== null) {
             $game->setup->player($viewer->playerId);
         }
@@ -76,12 +85,13 @@ final class DealFlow
             $round['phase'],
             GameStatus::Active,
             $lines,
-            $viewer->playerId === $game->state['actor'] ? self::actions($game) : []
+            $viewer->playerId === $game->state['actor'] ? $this->actions() : []
         );
     }
 
-    public static function actions(CardGame $game): array
+    public function actions(): array
     {
+        $game = $this->game;
         $round = $game->dealer->current();
         if ($round['phase'] === 'cut') {
             return [new ActionDefinition('cut', 'Cut the shuffled pack', new InputSchema(
@@ -115,13 +125,14 @@ final class DealFlow
         return $ids[($index + count($ids) - 1) % count($ids)];
     }
 
-    public static function validate(CardGame $game, string $seat, ?string $cutter, int $minimum = 1, ?string $automatic = null): void
+    public function validate(string $seat, ?string $cutter, int $minimum = 1, ?string $automatic = null, ?int $preparations = null): void
     {
+        $game = $this->game;
         $rounds = $game->dealer->snapshot()['rounds'];
-        State::require(count($rounds) === $game->state['hand']);
+        State::require(count($rounds) === ($preparations ?? $game->state['hand']));
         $round = $game->dealer->current();
         self::requirePolicy($round, $seat, $cutter, $minimum, count($game->table->snapshot()['deck']['physical_ids']) - $minimum, $automatic);
-        if (self::pending($game)) {
+        if ($this->pending()) {
             State::require($round['phase'] === $game->state['phase']);
             State::require($game->state['actor'] === ($round['phase'] === 'cut' ? $cutter : $seat));
             foreach ($game->table->snapshot()['zones'] as $cards) {

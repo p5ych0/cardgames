@@ -4,9 +4,9 @@ declare(strict_types=1);
 
 namespace P5ych0\CardGames\Games\Preferans;
 
-use P5ych0\CardGames\Games\Common\State;
-use P5ych0\CardGames\Games\Common\DealFlow;
 use P5ych0\CardGames\Components\Dealer;
+use P5ych0\CardGames\Games\Common\DealFlow;
+use P5ych0\CardGames\Games\Common\State;
 use P5ych0\CardGames\Support\Validate;
 
 final class PreferansShuffleState
@@ -14,7 +14,7 @@ final class PreferansShuffleState
     public static function validate(PreferansGame $game, array $playerIds): void
     {
         $state = $game->state;
-        DealFlow::validate($game, $state['dealer'], PreferansSeats::cutter($playerIds, $state['dealer']), 4);
+        (new DealFlow($game))->validate($state['dealer'], PreferansSeats::cutter($playerIds, $state['dealer']), 4);
         $rounds = $game->dealer->snapshot()['rounds'];
         foreach ($rounds as $index => $round) {
             $seat = PreferansSeats::dealer($playerIds, $index + 1);

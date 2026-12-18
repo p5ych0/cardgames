@@ -115,6 +115,10 @@ final class PreferansScenario
 
     private static function defenceAction(array $actions, array $state, string $mode): string
     {
+        if (isset($actions['decline-whist'])) {
+            return 'decline-whist';
+        }
+
         return match ($mode) {
             'unopposed' => 'pass',
             'half' => isset($actions['half']) ? 'half' : 'pass',

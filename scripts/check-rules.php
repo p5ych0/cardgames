@@ -52,6 +52,10 @@ $padded = $valid . str_repeat("// Padding for the file-size boundary.\n", 300 - 
 $method = $header . "namespace Fixture;\nfunction boundary(): void\n{\n"
     . str_repeat("    // Method-size boundary.\n", 37) . "}\n";
 $fixtures = [
+    'static property' => [str_replace('    public function', '    private static int $cache = 0;' . "\n    public function", $valid), 'Do not retain mutable process-wide state'],
+    'static local' => [str_replace("throw new RuntimeException('Zero');", "static \$cache = 0; throw new RuntimeException('Zero');", $valid), 'Do not retain mutable process-wide state'],
+    'global alias' => [str_replace("throw new RuntimeException('Zero');", "global \$cache; throw new RuntimeException('Zero');", $valid), 'Do not retain mutable process-wide state'],
+    'GLOBALS access' => [str_replace("throw new RuntimeException('Zero');", "\$GLOBALS['cache'] = 0; throw new RuntimeException('Zero');", $valid), 'Do not retain mutable process-wide state'],
     '41-line method' => [str_replace("}\n", "    // One line too many.\n}\n", $method), 'Function or method exceeds 40 lines'],
     'inline FQN' => [
         str_replace('new RuntimeException', 'new \\RuntimeException', $withoutImport),

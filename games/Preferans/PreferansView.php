@@ -59,7 +59,8 @@ final class PreferansView
                 . ($state['phase'] === 'play' ? '; playing from ' . $state['turn'] . ' hand' : '');
         }
         if (count($game->setup->players) === 4) {
-            $lines[] = 'Sitting out: ' . $state['dealer'];
+            $lines[] = $state['whists'][$state['dealer']] === 'whist'
+                ? 'Dealer controls: ' . $state['dealer_hand'] : 'Sitting dealer: ' . $state['dealer'];
         }
         if ($state['votes'] !== []) {
             $lines[] = 'Early settlement votes: ' . implode(', ', $state['votes']);
@@ -95,7 +96,7 @@ final class PreferansView
         $lines = [];
         foreach (Seats::ids($game->setup) as $id) {
             $hand = $game->table->codes(Seats::hand($id));
-            $visible = $viewer->playerId === $id || ($state['open'] && $id !== $state['declarer']);
+            $visible = $viewer->playerId === $id || ($viewer->playerId === $state['dealer'] && $state['dealer_hand'] === $id) || ($state['open'] && $id !== $state['declarer']);
             $lines[] = $id . ': ' . ($visible ? (implode(', ', $hand) ?: 'empty') : count($hand) . ' cards')
                 . '; tricks ' . $state['tricks'][$id] . '; defence ' . ($state['whists'][$id] ?: '-');
         }

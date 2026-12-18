@@ -6,8 +6,8 @@ namespace P5ych0\CardGames\Games\Holdem;
 
 use P5ych0\CardGames\Components\ChipLedger;
 use P5ych0\CardGames\Game\GameSetup;
-use P5ych0\CardGames\Games\Common\Seats;
 use P5ych0\CardGames\Games\Common\DealFlow;
+use P5ych0\CardGames\Games\Common\Seats;
 use P5ych0\CardGames\Games\Common\State;
 use P5ych0\CardGames\Support\Validate;
 
@@ -57,9 +57,9 @@ final class HoldemRules
         $ids = Seats::ids($game->setup);
         State::shape($game->state, self::initial($game->setup));
         $balances = self::history($game, $ids);
-        HoldemDeal::validate($game);
-        if (DealFlow::pending($game)) {
-            HoldemDeal::validatePending($game, $balances);
+        (new HoldemDeal($game))->validate();
+        if ((new DealFlow($game))->pending()) {
+            (new HoldemDeal($game))->validatePending($balances);
 
             return;
         }
@@ -76,7 +76,7 @@ final class HoldemRules
         State::require(in_array($state['button'], $ids, true) && in_array($state['actor'], $ids, true));
         State::subset($state['active'], $ids);
         State::subset($state['folded'], $state['active']);
-        State::require(count($state['active']) >= 2 && HoldemPlay::live($game) !== [] && in_array($state['button'], $state['active'], true));
+        State::require(count($state['active']) >= 2 && (new HoldemPlay($game))->live() !== [] && in_array($state['button'], $state['active'], true));
         State::require(in_array($state['street'], ['preflop', 'flop', 'turn', 'river'], true));
         $boardSize = ['preflop' => 0, 'flop' => 3, 'turn' => 4, 'river' => 5][$state['street']];
         State::require(count($game->table->ids('board')) === $boardSize);
@@ -124,13 +124,13 @@ final class HoldemRules
         Validate::keys($state['chips'], ['pot', ...array_map(Seats::wallet(...), $ids)]);
         State::require($chips->total() === count($ids) * $game->setup->options['stack']);
         if ($state['phase'] === 'betting') {
-            State::require($state['before'] === $balances && count(HoldemPlay::live($game)) > 1);
-            State::require(in_array($state['actor'], Betting::pending($state['round'], $chips, HoldemPlay::live($game)), true));
+            State::require($state['before'] === $balances && count((new HoldemPlay($game))->live()) > 1);
+            State::require(in_array($state['actor'], Betting::pending($state['round'], $chips, (new HoldemPlay($game))->live()), true));
             State::require($chips->balance('pot') === array_sum($state['contributions']));
         } else {
             $last = $state['history'][array_key_last($state['history'])];
             State::require($last['contributions'] === $state['contributions'] && $last['before'] === $state['before']
-                && $last['live'] === HoldemPlay::live($game) && $last['board'] === $game->table->codes('board') && $last['button'] === $state['button']);
+                && $last['live'] === (new HoldemPlay($game))->live() && $last['board'] === $game->table->codes('board') && $last['button'] === $state['button']);
             foreach ($last['hands'] as $id => $cards) {
                 State::require($cards === $game->table->codes(Seats::hand($id)));
             }

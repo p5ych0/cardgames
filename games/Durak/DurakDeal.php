@@ -8,20 +8,26 @@ use P5ych0\CardGames\Games\Common\DealFlow;
 use P5ych0\CardGames\Games\Common\Seats;
 use P5ych0\CardGames\Games\Common\State;
 
-final class DurakDeal
+final readonly class DurakDeal
 {
-    public static function prepare(DurakGame $game, bool $next): void
+    public function __construct(private DurakGame $game)
     {
+    }
+
+    public function prepare(bool $next): void
+    {
+        $game = $this->game;
         $history = $game->state['history'];
         $hand = $game->state['hand'] + (int) $next;
         $game->state = [...DurakRules::initial($game->setup, $game->state['transfer']), 'history' => $history, 'hand' => $hand];
-        $dealer = self::seat($game);
+        $dealer = $this->seat();
         $cutter = $game->setup->options['cut'] ? DealFlow::previousSeat(Seats::ids($game->setup), $dealer) : null;
-        DealFlow::prepare($game, $dealer, $cutter);
+        (new DealFlow($game))->prepare($dealer, $cutter);
     }
 
-    public static function seat(DurakGame $game): string
+    public function seat(): string
     {
+        $game = $this->game;
         $ids = Seats::ids($game->setup);
         $dealer = $ids[array_key_last($ids)];
         foreach (array_slice($game->state['history'], 0, $game->state['hand'] - 1) as $loser) {
@@ -32,21 +38,23 @@ final class DurakDeal
         return $dealer;
     }
 
-    public static function validate(DurakGame $game): void
+    public function validate(): void
     {
-        self::history($game);
-        $dealer = self::seat($game);
+        $game = $this->game;
+        $this->history();
+        $dealer = $this->seat();
         $cutter = $game->setup->options['cut'] ? DealFlow::previousSeat(Seats::ids($game->setup), $dealer) : null;
-        DealFlow::validate($game, $dealer, $cutter);
-        if (DealFlow::pending($game)) {
+        (new DealFlow($game))->validate($dealer, $cutter);
+        if ((new DealFlow($game))->pending()) {
             $state = $game->state;
             $expected = [...DurakRules::initial($game->setup, $state['transfer']), 'history' => $state['history'],
                 'hand' => $state['hand'], 'phase' => $state['phase'], 'actor' => $state['actor']];
             State::require($state === $expected);
         }
     }
-    private static function history(DurakGame $game): void
+    private function history(): void
     {
+        $game = $this->game;
         $state = $game->state;
         State::integer($state['hand'], 1, $game->setup->options['hands']);
         $boundary = in_array($state['phase'], ['between', 'finished'], true);

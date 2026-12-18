@@ -7,10 +7,15 @@ namespace P5ych0\CardGames\Games\Holdem;
 use P5ych0\CardGames\Components\ChipLedger;
 use P5ych0\CardGames\Games\Common\Seats;
 
-final class HoldemPlay
+final readonly class HoldemPlay
 {
-    public static function deal(HoldemGame $game): void
+    public function __construct(private HoldemGame $game)
     {
+    }
+
+    public function deal(): void
+    {
+        $game = $this->game;
         $state = &$game->state;
         $ids = Seats::ids($game->setup);
         $chips = new ChipLedger($state['chips']);
@@ -32,11 +37,12 @@ final class HoldemPlay
             }
         }
         $state['chips'] = $chips->snapshot();
-        self::advance($game, $big);
+        $this->advance($big);
     }
 
-    public static function action(HoldemGame $game, string $actor, string $action, array $arguments): void
+    public function action(string $actor, string $action, array $arguments): void
     {
+        $game = $this->game;
         $state = &$game->state;
         $chips = new ChipLedger($state['chips']);
         if ($action === 'fold') {
@@ -48,22 +54,24 @@ final class HoldemPlay
             Betting::call($state['round'], $state['contributions'], $chips, $actor);
         }
         $state['chips'] = $chips->snapshot();
-        self::advance($game, $actor);
+        $this->advance($actor);
     }
 
-    public static function live(HoldemGame $game): array
+    public function live(): array
     {
+        $game = $this->game;
         return array_values(array_diff($game->state['active'], $game->state['folded']));
     }
 
-    private static function advance(HoldemGame $game, string $after): void
+    private function advance(string $after): void
     {
+        $game = $this->game;
         $state = &$game->state;
         $ids = Seats::ids($game->setup);
         $chips = new ChipLedger($state['chips']);
-        $live = self::live($game);
+        $live = $this->live();
         if (count($live) === 1) {
-            self::settle($game);
+            $this->settle();
 
             return;
         }
@@ -79,7 +87,7 @@ final class HoldemPlay
                 return;
             }
             if ($state['street'] === 'river') {
-                self::settle($game);
+                $this->settle();
 
                 return;
             }
@@ -92,10 +100,11 @@ final class HoldemPlay
         }
     }
 
-    private static function settle(HoldemGame $game): void
+    private function settle(): void
     {
+        $game = $this->game;
         $state = &$game->state;
-        $record = ['before' => $state['before'], 'contributions' => $state['contributions'], 'live' => self::live($game),
+        $record = ['before' => $state['before'], 'contributions' => $state['contributions'], 'live' => $this->live(),
             'hands' => [], 'board' => $game->table->codes('board'), 'button' => $state['button']];
         foreach ($record['live'] as $id) {
             $record['hands'][$id] = $game->table->codes(Seats::hand($id));

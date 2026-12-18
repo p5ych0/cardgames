@@ -10,10 +10,15 @@ use P5ych0\CardGames\Games\Common\DealFlow;
 use P5ych0\CardGames\Games\Common\Seats;
 use P5ych0\CardGames\Games\Common\State;
 
-final class HoldemDeal
+final readonly class HoldemDeal
 {
-    public static function prepare(HoldemGame $game, bool $next): void
+    public function __construct(private HoldemGame $game)
     {
+    }
+
+    public function prepare(bool $next): void
+    {
+        $game = $this->game;
         $state = &$game->state;
         $ids = Seats::ids($game->setup);
         $chips = new ChipLedger($state['chips']);
@@ -27,14 +32,15 @@ final class HoldemDeal
         $state['contributions'] = array_fill_keys($ids, 0);
         $state['round'] = Betting::initial($ids, $game->setup->options['big-blind'], true);
         $state['street'] = 'preflop';
-        [$seat, $cutter, $automatic] = self::policy($game);
-        if (DealFlow::prepare($game, $seat, $cutter, 4, $automatic)) {
-            HoldemPlay::deal($game);
+        [$seat, $cutter, $automatic] = $this->policy();
+        if ((new DealFlow($game))->prepare($seat, $cutter, 4, $automatic)) {
+            (new HoldemPlay($game))->deal();
         }
     }
 
-    private static function policy(HoldemGame $game): array
+    private function policy(): array
     {
+        $game = $this->game;
         $house = $game->setup->options['dealer'] === 'house';
         $button = $game->state['button'];
         $cutter = $game->setup->options['cut'] ? DealFlow::previousSeat($game->state['active'], $button) : null;
@@ -42,10 +48,11 @@ final class HoldemDeal
         return [$house ? Dealer::HOUSE : $button, $cutter, $house ? $game->setup->options['shuffle'] : null];
     }
 
-    public static function validate(HoldemGame $game): void
+    public function validate(): void
     {
-        [$seat, $cutter, $automatic] = self::policy($game);
-        DealFlow::validate($game, $seat, $cutter, 4, $automatic);
+        $game = $this->game;
+        [$seat, $cutter, $automatic] = $this->policy();
+        (new DealFlow($game))->validate($seat, $cutter, 4, $automatic);
         $ids = Seats::ids($game->setup);
         $button = $ids[0];
         $balances = array_fill_keys($ids, $game->setup->options['stack']);
@@ -65,8 +72,9 @@ final class HoldemDeal
         State::require($game->state['button'] === $button && $game->state['active'] === array_keys(array_filter($balances)));
     }
 
-    public static function validatePending(HoldemGame $game, array $balances): void
+    public function validatePending(array $balances): void
     {
+        $game = $this->game;
         $state = $game->state;
         $ids = Seats::ids($game->setup);
         State::integer($state['hand'], 1, $game->setup->options['hands']);

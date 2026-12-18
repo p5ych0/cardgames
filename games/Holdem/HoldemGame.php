@@ -22,8 +22,8 @@ final class HoldemGame extends CardGame
 {
     public function view(Viewer $viewer): GameView
     {
-        if (DealFlow::pending($this)) {
-            return DealFlow::view($this, $viewer, 'No-Limit Texas Holdem');
+        if ((new DealFlow($this))->pending()) {
+            return (new DealFlow($this))->view($viewer, 'No-Limit Texas Holdem');
         }
         $state = $this->state;
         $lines = ['Hand: ' . $state['hand'] . '/' . $this->setup->options['hands'], 'Button: ' . $state['button'],
@@ -116,7 +116,7 @@ final class HoldemGame extends CardGame
             $call === 0 ? 'check' : 'call',
             $call === 0 ? 'Check' : 'Call ' . min($call, $stack)
         )];
-        $others = array_filter(HoldemPlay::live($this), static fn (string $id): bool => $id !== $actor && $state['chips'][Seats::wallet($id)] > 0);
+        $others = array_filter((new HoldemPlay($this))->live(), static fn (string $id): bool => $id !== $actor && $state['chips'][Seats::wallet($id)] > 0);
         $maximum = $round['street'][$actor] + $stack;
         $raise = Betting::canRaise($round, $actor) && $others !== [] && $maximum > $round['to_call'];
         if ($raise && $maximum >= Betting::minimum($round)) {
@@ -133,17 +133,17 @@ final class HoldemGame extends CardGame
 
     protected function apply(string $actor, string $action, array $arguments): void
     {
-        if (DealFlow::pending($this)) {
-            if (DealFlow::act($this, $actor, $action, $arguments)) {
-                HoldemPlay::deal($this);
+        if ((new DealFlow($this))->pending()) {
+            if ((new DealFlow($this))->act($actor, $action, $arguments)) {
+                (new HoldemPlay($this))->deal();
             }
 
             return;
         }
         if ($action === 'next') {
-            HoldemDeal::prepare($this, true);
+            (new HoldemDeal($this))->prepare(true);
         } else {
-            HoldemPlay::action($this, $actor, $action, $arguments);
+            (new HoldemPlay($this))->action($actor, $action, $arguments);
         }
     }
 }

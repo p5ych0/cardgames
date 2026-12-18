@@ -82,7 +82,7 @@ final class DealerReplacementTest extends TestCase
     public function testHouseOffersTheCutToSuccessivePlayersAtNewShoeBoundaries(): void
     {
         $registry = new GameRegistry([new TwentyOneModule(true)]);
-        $game = $registry->start('blackjack', GameSetup::numbered(2, ['hands' => 3, 'shuffle' => 'overhand']));
+        $game = $registry->start('blackjack', GameSetup::numbered(2, ['hands' => 3, 'shuffle' => 'overhand', 'continuous-shoe' => false]));
         for ($hand = 0; $hand < 3; ++$hand) {
             $snapshot = $game->snapshot();
             self::assertSame('cut', $snapshot['state']['state']['phase']);

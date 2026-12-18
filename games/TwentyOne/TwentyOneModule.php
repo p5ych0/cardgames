@@ -5,22 +5,22 @@ declare(strict_types=1);
 namespace P5ych0\CardGames\Games\TwentyOne;
 
 use InvalidArgumentException;
-use P5ych0\CardGames\Game\Game;
 use P5ych0\CardGames\Components\Dealer;
-use P5ych0\CardGames\Runtime\ShuffleCatalog;
+use P5ych0\CardGames\Game\Game;
 use P5ych0\CardGames\Game\GameDefinition;
 use P5ych0\CardGames\Game\GameModule;
 use P5ych0\CardGames\Game\GameSetup;
 use P5ych0\CardGames\Game\ModelIdentity;
 use P5ych0\CardGames\Game\PlayerLimits;
-use P5ych0\CardGames\Games\Common\CardTable;
 use P5ych0\CardGames\Games\Common\Cards;
+use P5ych0\CardGames\Games\Common\CardTable;
 use P5ych0\CardGames\Games\Common\Seats;
 use P5ych0\CardGames\Games\Common\State;
 use P5ych0\CardGames\Input\Field;
 use P5ych0\CardGames\Input\InputSchema;
 use P5ych0\CardGames\Input\InputType;
 use P5ych0\CardGames\Runtime\GameServices;
+use P5ych0\CardGames\Runtime\ShuffleCatalog;
 
 final readonly class TwentyOneModule implements GameModule
 {
@@ -50,7 +50,7 @@ final readonly class TwentyOneModule implements GameModule
                 'Stakes' => 'Virtual chips only. Every stake reserves bank liability. Balances use exact half-chip units.',
                 'Payouts' => $this->blackjack ? 'Blackjack 3:2, normal win 1:1, tie pushes, insurance 2:1, late surrender loses half.' : 'Wins pay 1:1; golden aces, immediate 21 and ties are explicit table options.',
                 'Splits' => $this->blackjack ? 'Up to the configured hand count; split aces receive one card, cannot resplit, and cannot make blackjack.' : 'No splitting, doubling or insurance.',
-                'Continuation' => 'Each round reuses and reshuffles the physical pack/shoe. Stop at the round limit or insufficient bank/player funds.',
+                'Continuation' => 'Blackjack keeps a shoe until the cut card or safe round capacity requires a shuffle; Ochko reshuffles each round. Stop at the round limit or insufficient funds.',
             ]
         );
     }
@@ -69,6 +69,8 @@ final readonly class TwentyOneModule implements GameModule
     private function blackjackOptions(): array
     {
         return [
+                new Field('continuous-shoe', 'Keep the shoe between rounds', InputType::Boolean, default: true),
+                new Field('penetration', 'Cut card at percentage of shoe dealt', InputType::Integer, default: 75, minimum: 1, maximum: 95),
                 new Field('shuffle', 'House shuffle', InputType::Choice, default: 'uniform', choices: $this->shufflers->choices()),
                 new Field('bank', 'Finite house capital in chips', InputType::Integer, default: 100000, minimum: 2, maximum: 10000000),
                 new Field('decks', 'Packs in the shoe', InputType::Integer, default: 6, minimum: 1, maximum: 8),
@@ -109,7 +111,7 @@ final readonly class TwentyOneModule implements GameModule
     {
         $table = CardTable::unshuffled($this->cards($setup), $this->zones($setup));
         $game = new TwentyOneGame($setup, $services, $table, BankingState::initial($setup, $this->blackjack), new Dealer(Seats::ids($setup), $this->shufflers));
-        BankingPlay::round($game, false);
+        (new BankingPlay($game))->round(false);
 
         return $game;
     }

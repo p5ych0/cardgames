@@ -7,55 +7,62 @@ namespace P5ych0\CardGames\Games\TwentyOne;
 use P5ych0\CardGames\Components\ChipLedger;
 use P5ych0\CardGames\Games\Common\Seats;
 
-final class BankingMoney
+final readonly class BankingMoney
 {
-    public static function bank(TwentyOneGame $game): string
+    public function __construct(private TwentyOneGame $game)
     {
+    }
+
+    public function bank(): string
+    {
+        $game = $this->game;
         return $game->state['blackjack'] ? 'bank' : Seats::wallet($game->state['banker']);
     }
 
-    public static function reserve(TwentyOneGame $game, string $actor, int $bet, int $cover): void
+    public function reserve(string $actor, int $bet, int $cover): void
     {
+        $game = $this->game;
         $chips = new ChipLedger($game->state['chips']);
         $chips->transfer(Seats::wallet($actor), 'escrow', $bet);
-        $chips->transfer(self::bank($game), 'escrow', $cover);
+        $chips->transfer($this->bank(), 'escrow', $cover);
         $game->state['chips'] = $chips->snapshot();
     }
 
-    public static function affordable(TwentyOneGame $game, string $actor, int $bet, int $cover): bool
+    public function affordable(string $actor, int $bet, int $cover): bool
     {
-        return $game->state['chips'][Seats::wallet($actor)] >= $bet && $game->state['chips'][self::bank($game)] >= $cover;
+        $game = $this->game;
+        return $game->state['chips'][Seats::wallet($actor)] >= $bet && $game->state['chips'][$this->bank()] >= $cover;
     }
 
-    public static function maximum(TwentyOneGame $game, string $actor): int
+    public function maximum(string $actor): int
     {
+        $game = $this->game;
         return min(
             $game->setup->options['max-bet'],
             intdiv($game->state['chips'][Seats::wallet($actor)], 2),
-            intdiv($game->state['chips'][self::bank($game)], $game->state['blackjack'] ? 3 : 2)
+            intdiv($game->state['chips'][$this->bank()], $game->state['blackjack'] ? 3 : 2)
         );
     }
 
-    public static function settle(TwentyOneGame $game): void
+    public function settle(): void
     {
+        $game = $this->game;
         $state = &$game->state;
-        $record = ['before' => $state['before'], 'banker' => $state['banker'], 'dealer' => $game->table->codes('dealer'), 'hands' => [], 'insurance' => $state['insurance']];
-        foreach ($state['hands'] as $id => $hands) {
-            $record['hands'][$id] = array_map(static fn (array $hand): array => [...$hand, 'cards' => $game->table->codes($hand['zone'])], $hands);
-        }
+        $record = BankingState::currentRecord($game);
         $paid = self::settlement($record, $state['blackjack'], $game->setup->options);
         $state['chips'] = $paid['after'];
         $state['history'][] = [...$record, ...$paid];
-        $state['phase'] = $state['hand'] === $game->setup->options['hands'] || !self::canContinue($game) ? 'finished' : 'between';
+        $state['phase'] = $state['hand'] === $game->setup->options['hands'] || !$this->canContinue() ? 'finished' : 'between';
     }
 
-    public static function canContinue(TwentyOneGame $game): bool
+    public function canContinue(): bool
     {
+        $game = $this->game;
         $minimum = 2 * $game->setup->options['min-bet'];
         $funded = array_filter(Seats::ids($game->setup), static fn (string $id): bool => $game->state['chips'][Seats::wallet($id)] >= $minimum);
 
         return $game->state['blackjack'] ? $funded !== [] && $game->state['chips']['bank'] >= 3 * $game->setup->options['min-bet']
-            : count($funded) >= 2 && ($game->setup->options['rotate-bank'] || $game->state['chips'][self::bank($game)] >= $minimum);
+            : count($funded) >= 2 && ($game->setup->options['rotate-bank'] || $game->state['chips'][$this->bank()] >= $minimum);
     }
 
     /** Rebuild exact transfers from independently checkable card outcomes. */

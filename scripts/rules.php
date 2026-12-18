@@ -11,15 +11,18 @@ use PhpParser\Node\Expr\BinaryOp\Equal;
 use PhpParser\Node\Expr\BinaryOp\NotEqual;
 use PhpParser\Node\Expr\ConstFetch;
 use PhpParser\Node\Expr\FuncCall;
+use PhpParser\Node\Expr\Variable;
 use PhpParser\Node\FunctionLike;
 use PhpParser\Node\Name;
 use PhpParser\Node\Param;
 use PhpParser\Node\PropertyHook;
 use PhpParser\Node\Stmt\ClassLike;
 use PhpParser\Node\Stmt\ClassMethod;
+use PhpParser\Node\Stmt\Global_;
 use PhpParser\Node\Stmt\GroupUse;
 use PhpParser\Node\Stmt\Namespace_;
 use PhpParser\Node\Stmt\Property;
+use PhpParser\Node\Stmt\Static_;
 use PhpParser\Node\Stmt\Use_;
 use PhpParser\ParserFactory;
 use RecursiveCallbackFilterIterator;
@@ -114,6 +117,11 @@ function checkNode(Node $node, callable $report): void
         if ($node->getEndLine() - $line + 1 > METHOD_LIMIT) {
             $report($line, 'Function or method exceeds ' . METHOD_LIMIT . ' lines');
         }
+    }
+    if (($node instanceof Property && $node->isStatic()) || $node instanceof Static_
+        || $node instanceof Global_ || ($node instanceof Variable && $node->name === 'GLOBALS')
+    ) {
+        $report($line, 'Do not retain mutable process-wide state');
     } elseif ($node instanceof Equal || $node instanceof NotEqual) {
         $report($line, 'Use strict comparison');
     }

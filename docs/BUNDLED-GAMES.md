@@ -142,8 +142,16 @@ applicable, and must agree to early settlement. When a normal contract fails,
 the dealer receives consolation per missing trick at the profile's whist price.
 Optional `dealer-kitty` rewards useful cards on normal contracts: one ace or a
 suited king/queen counts as one trick, a suited ace/king as two, and two aces as
-three. It defaults to off and does not pay on misere or all-pass hands. This
-profile does not allow the sitting dealer to take over a passer's hand.
+three. It defaults to off and does not pay on misere or all-pass hands. After both defenders pass, or after a half-whist offer is accepted by the other
+defender, the sitting dealer gets the final decision. `decline-whist` settles the
+offer. `inspect-hand --hand=ID` privately reveals one defender hand, after which
+`return-whist` accepts its control and defence liability. A second inspection is
+not allowed. The dealer then chooses open or closed defence. The displaced player
+cannot play that hand; open defence gives the dealer both hands. A declined
+half-whister remains excluded from whist payments. The dealer's consolation is
+counted once, and the displaced passer retains their consolation unless excluded.
+Physical tricks keep their original hand labels; score ownership follows the
+returned whist.
 
 On all-pass hands the dealer's first and second kitty cards automatically lead
 the first two tricks and can win them. Those tricks contain four cards; the
@@ -268,9 +276,17 @@ splits, doubles and insurance. Sit-outs and seats unable to stake are skipped.
 The human banker in Ochko chooses a shuffle; Blackjack uses its configured
 `shuffle` (default `uniform`). Both default to `cut=true`, permitting 1 through
 pack/shoe size minus one cards. Ochko offers the cut to the previous seat;
-Blackjack rotates the offer across participants each round. `cut=false` skips
-that step. Every round reshuffles the same physical cards; continuous casino-shoe
-penetration and an in-shoe cut-card marker are not implemented. Setup rejects a shoe
+Blackjack rotates the offer across participants at each new shoe. `cut=false`
+skips that step. Ochko reshuffles each round. Blackjack defaults to
+`continuous-shoe=true`: completed hands enter the discard tray and the next round
+draws from the remaining stock. `penetration=75` places a logical cut card after
+floor(75% of the cards); reaching it triggers a shuffle only before the next round.
+The marker is metadata, not a playable card. An earlier shuffle occurs if the
+remaining low-ace point sum cannot guarantee a full round at the configured
+player/split limit. This reserve is deliberately conservative: each completed hand
+consumes at most 31 such points. `continuous-shoe=false` selects per-round
+shuffling. Checkpoints validate physical IDs across all rounds of each shoe,
+including the discard tray. Setup rejects a shoe
 too small for the table and split limit, rather than running out mid-round.
 
 Blackjack player hands are public; the bank's hole card remains hidden until

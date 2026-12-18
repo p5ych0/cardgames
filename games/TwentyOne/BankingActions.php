@@ -36,7 +36,7 @@ final class BankingActions
             'Stake in chips',
             InputType::Integer,
             minimum: $game->setup->options['min-bet'],
-            maximum: BankingMoney::maximum($game, $actor)
+            maximum: (new BankingMoney($game))->maximum($actor)
         ))),
             new ActionDefinition('sit-out', 'Sit out this round')];
     }
@@ -46,7 +46,7 @@ final class BankingActions
         $state = $game->state;
         $bet = intdiv($state['hands'][$actor][0]['bet'], 2);
         $actions = [new ActionDefinition('decline', 'Decline insurance')];
-        if (BankingMoney::affordable($game, $actor, $bet, 2 * $bet)) {
+        if ((new BankingMoney($game))->affordable($actor, $bet, 2 * $bet)) {
             $actions[] = new ActionDefinition('insure', 'Insure for ' . BankingView::chips($bet));
         }
 
@@ -65,7 +65,7 @@ final class BankingActions
         if (count($cards) !== 2) {
             return $actions;
         }
-        $funded = BankingMoney::affordable($game, $actor, $hand['bet'], $hand['bet']);
+        $funded = (new BankingMoney($game))->affordable($actor, $hand['bet'], $hand['bet']);
         if ($funded && (!$hand['split'] || $game->setup->options['double-after-split'])) {
             $actions[] = new ActionDefinition('double', 'Double the stake; receive exactly one card');
         }

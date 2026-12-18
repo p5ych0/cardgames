@@ -77,8 +77,8 @@ final class DurakRules
         $ids = Seats::ids($game->setup);
         State::shape($state, self::initial($game->setup, $transfer));
         State::require($state['transfer'] === $transfer);
-        DurakDeal::validate($game);
-        if (DealFlow::pending($game)) {
+        (new DurakDeal($game))->validate();
+        if ((new DealFlow($game))->pending()) {
             return;
         }
         State::require($state['transfer'] === $transfer && in_array($state['phase'], ['attack', 'defend', 'throw', 'between', 'finished'], true));

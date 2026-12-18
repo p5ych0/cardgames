@@ -5,17 +5,17 @@ declare(strict_types=1);
 namespace P5ych0\CardGames\Games\Preferans;
 
 use Closure;
-use P5ych0\CardGames\Components\Dealer;
 use InvalidArgumentException;
 use P5ych0\CardDeck\Shufflers\ShuffleStrategy;
+use P5ych0\CardGames\Components\Dealer;
 use P5ych0\CardGames\Game\Game;
 use P5ych0\CardGames\Game\GameDefinition;
 use P5ych0\CardGames\Game\GameModule;
 use P5ych0\CardGames\Game\GameSetup;
 use P5ych0\CardGames\Game\ModelIdentity;
 use P5ych0\CardGames\Game\PlayerLimits;
-use P5ych0\CardGames\Games\Common\CardTable;
 use P5ych0\CardGames\Games\Common\Cards;
+use P5ych0\CardGames\Games\Common\CardTable;
 use P5ych0\CardGames\Games\Common\Seats;
 use P5ych0\CardGames\Games\Common\State;
 use P5ych0\CardGames\Input\Field;
@@ -109,7 +109,7 @@ final readonly class PreferansModule implements GameModule
             PreferansState::initial($setup, $this->leningrad),
             $this->shufflers
         );
-        PreferansDeal::prepare($game, false);
+        (new PreferansDeal($game))->prepare(false);
 
         return $game;
     }

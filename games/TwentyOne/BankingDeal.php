@@ -9,32 +9,39 @@ use P5ych0\CardGames\Games\Common\DealFlow;
 use P5ych0\CardGames\Games\Common\Seats;
 use P5ych0\CardGames\Games\Common\State;
 
-final class BankingDeal
+final readonly class BankingDeal
 {
-    public static function policy(TwentyOneGame $game): array
+    public function __construct(private TwentyOneGame $game)
     {
+    }
+
+    public function policy(bool $preparing = false): array
+    {
+        $game = $this->game;
         $ids = Seats::ids($game->setup);
         $blackjack = $game->state['blackjack'];
         $seat = $blackjack ? Dealer::HOUSE : $game->state['banker'];
-        $cutter = $blackjack ? $ids[($game->state['hand'] - 1) % count($ids)] : DealFlow::previousSeat($ids, $seat);
+        $cutter = $blackjack ? $ids[(count($game->dealer->snapshot()['rounds']) - (int) !$preparing) % count($ids)] : DealFlow::previousSeat($ids, $seat);
 
         return [$seat, $game->setup->options['cut'] ? $cutter : null, $blackjack ? $game->setup->options['shuffle'] : null];
     }
 
-    public static function validate(TwentyOneGame $game): void
+    public function validate(): void
     {
-        [$seat, $cutter, $automatic] = self::policy($game);
-        DealFlow::validate($game, $seat, $cutter, 1, $automatic);
-        self::assignments($game);
-        if (DealFlow::pending($game)) {
+        $game = $this->game;
+        [$seat, $cutter, $automatic] = $this->policy();
+        (new DealFlow($game))->validate($seat, $cutter, 1, $automatic, count($game->dealer->snapshot()['rounds']));
+        $this->assignments();
+        if ((new DealFlow($game))->pending()) {
             State::require($game->state['pending'] === $game->state['order']);
             State::require($game->state['hands'] === array_fill_keys(Seats::ids($game->setup), []));
             State::require($game->state['insurance'] === [] && $game->state['hand_index'] === 0);
         }
     }
 
-    private static function assignments(TwentyOneGame $game): void
+    private function assignments(): void
     {
+        $game = $this->game;
         $ids = Seats::ids($game->setup);
         $banker = $ids[0];
         $blackjack = $game->state['blackjack'];

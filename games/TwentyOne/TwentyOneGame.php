@@ -13,26 +13,26 @@ final class TwentyOneGame extends CardGame
 {
     public function view(Viewer $viewer): GameView
     {
-        if (DealFlow::pending($this)) {
-            return DealFlow::view($this, $viewer, $this->state['blackjack'] ? 'Blackjack' : 'Ochko (21)');
+        if ((new DealFlow($this))->pending()) {
+            return (new DealFlow($this))->view($viewer, $this->state['blackjack'] ? 'Blackjack' : 'Ochko (21)');
         }
         return BankingView::render($this, $viewer);
     }
 
     protected function apply(string $actor, string $action, array $arguments): void
     {
-        if (DealFlow::pending($this)) {
-            if (DealFlow::act($this, $actor, $action, $arguments)) {
-                BankingPlay::beginBetting($this);
+        if ((new DealFlow($this))->pending()) {
+            if ((new DealFlow($this))->act($actor, $action, $arguments)) {
+                (new BankingPlay($this))->beginBetting();
             }
 
             return;
         }
         match ($action) {
-            'next' => BankingPlay::round($this, true),
-            'bet', 'sit-out' => BankingPlay::bet($this, $actor, $arguments['amount'] ?? null),
-            'insure', 'decline' => BankingPlay::insure($this, $actor, $action === 'insure'),
-            default => BankingPlay::play($this, $actor, $action),
+            'next' => (new BankingPlay($this))->round(true),
+            'bet', 'sit-out' => (new BankingPlay($this))->bet($actor, $arguments['amount'] ?? null),
+            'insure', 'decline' => (new BankingPlay($this))->insure($actor, $action === 'insure'),
+            default => (new BankingPlay($this))->play($actor, $action),
         };
     }
 }
