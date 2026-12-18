@@ -38,6 +38,7 @@ final class BankingRecord
             State::integer($insurance['bet'], 1, $game->setup->options['max-bet']);
         }
         BankingValidation::hands($record, $state['blackjack'], $game->setup->options, $dealt, $settled);
+        (new BankCoverage($game->setup, $state['blackjack']))->validateRecord($record);
     }
     private static function hand(TwentyOneGame $game, string $id, mixed $hand, array &$occupied, bool $dealt): void
     {
@@ -51,6 +52,7 @@ final class BankingRecord
         $occupied[] = $hand['zone'];
         State::integer($hand['bet'], 2 * $game->setup->options['min-bet'], 4 * $game->setup->options['max-bet']);
         State::integer($hand['cover'], $hand['bet'], intdiv(3 * $hand['bet'], 2));
+        BankingValidation::baseStake($hand, $game->setup->options);
         State::require($hand['bet'] % 2 === 0 && in_array($hand['status'], ['ready', 'stand', 'bust', 'surrender'], true));
         State::require(!$hand['aces'] || $hand['split']);
         State::require($game->state['blackjack'] || (!$hand['split'] && !$hand['aces'] && !$hand['doubled'] && $hand['status'] !== 'surrender'));

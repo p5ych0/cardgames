@@ -23,9 +23,9 @@ final readonly class DealFlow
     {
         $game = $this->game;
         $game->table->collect();
-        $game->dealer->begin($seat, $cutter, $minimum, count($game->table->deck->stock()) - $minimum);
+        $game->dealer->begin($seat, $cutter, $minimum, $game->table->remaining() - $minimum);
         if ($automatic !== null) {
-            $game->dealer->shuffle($game->table->deck, $game->services->random, $seat, $automatic);
+            $game->dealer->shuffle($game->table, $game->services->random, $seat, $automatic);
         }
 
         return $this->advance();
@@ -41,9 +41,9 @@ final readonly class DealFlow
     {
         $game = $this->game;
         match ($action) {
-            'shuffle' => $game->dealer->shuffle($game->table->deck, $game->services->random, $actor, $arguments['type']),
-            'keep-shuffle' => $game->dealer->shuffle($game->table->deck, $game->services->random, $actor, $game->dealer->previousChoice($actor)),
-            'cut' => $game->dealer->cut($game->table->deck, $actor, $arguments['count']),
+            'shuffle' => $game->dealer->shuffle($game->table, $game->services->random, $actor, $arguments['type']),
+            'keep-shuffle' => $game->dealer->shuffle($game->table, $game->services->random, $actor, $game->dealer->previousChoice($actor)),
+            'cut' => $game->dealer->cut($game->table, $actor, $arguments['count']),
             'deal' => $game->dealer->complete($actor),
         };
 
@@ -138,7 +138,7 @@ final readonly class DealFlow
             foreach ($game->table->snapshot()['zones'] as $cards) {
                 State::require($cards === []);
             }
-            State::require($game->table->deck->discarded() === []);
+            State::require($game->table->discardedIds() === []);
         } else {
             State::require($round['phase'] === 'dealt');
         }

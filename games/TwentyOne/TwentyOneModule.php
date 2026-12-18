@@ -58,6 +58,8 @@ final readonly class TwentyOneModule implements GameModule
     private function options(): array
     {
         $options = [new Field('cut', 'Require a cut before the round', InputType::Boolean, default: true),
+            new Field('bank-policy', 'Minimum bank coverage policy', InputType::Choice, default: 'first_come',
+                choices: ['first_come' => 'First come, first served', 'reserve_minimum_for_pending_seats' => 'Protect each pending seat minimum']),
             new Field('stack', 'Initial chips per player', InputType::Integer, default: 1000, minimum: 2, maximum: 1000000),
             new Field('hands', 'Number of rounds', InputType::Integer, default: 10, minimum: 1, maximum: 50),
             new Field('min-bet', 'Minimum whole-chip stake', InputType::Integer, default: 1, minimum: 1, maximum: 10000),
@@ -71,7 +73,7 @@ final readonly class TwentyOneModule implements GameModule
         return [
                 new Field('continuous-shoe', 'Keep the shoe between rounds', InputType::Boolean, default: true),
                 new Field('penetration', 'Cut card at percentage of shoe dealt', InputType::Integer, default: 75, minimum: 1, maximum: 95),
-                new Field('shuffle', 'House shuffle', InputType::Choice, default: 'uniform', choices: $this->shufflers->choices()),
+                new Field('shuffle', 'House shuffle', InputType::Choice, default: array_key_first($this->shufflers->choices()), choices: $this->shufflers->choices()),
                 new Field('bank', 'Finite house capital in chips', InputType::Integer, default: 100000, minimum: 2, maximum: 10000000),
                 new Field('decks', 'Packs in the shoe', InputType::Integer, default: 6, minimum: 1, maximum: 8),
                 new Field('hit-soft-17', 'Dealer hits soft 17', InputType::Boolean, default: false),
@@ -105,6 +107,7 @@ final readonly class TwentyOneModule implements GameModule
         ) {
             throw new InvalidArgumentException('Invalid stakes or insufficient shoe capacity for the table and split limit.');
         }
+        (new BankCoverage($setup, $this->blackjack))->validateSetup();
     }
 
     public function start(GameSetup $setup, GameServices $services): Game

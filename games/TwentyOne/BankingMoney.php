@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace P5ych0\CardGames\Games\TwentyOne;
 
+use DomainException;
 use P5ych0\CardGames\Components\ChipLedger;
 use P5ych0\CardGames\Games\Common\Seats;
 
@@ -22,6 +23,9 @@ final readonly class BankingMoney
     public function reserve(string $actor, int $bet, int $cover): void
     {
         $game = $this->game;
+        if (!$this->affordable($actor, $bet, $cover)) {
+            throw new DomainException('The stake exceeds available player or bank coverage.');
+        }
         $chips = new ChipLedger($game->state['chips']);
         $chips->transfer(Seats::wallet($actor), 'escrow', $bet);
         $chips->transfer($this->bank(), 'escrow', $cover);
@@ -31,7 +35,7 @@ final readonly class BankingMoney
     public function affordable(string $actor, int $bet, int $cover): bool
     {
         $game = $this->game;
-        return $game->state['chips'][Seats::wallet($actor)] >= $bet && $game->state['chips'][$this->bank()] >= $cover;
+        return $game->state['chips'][Seats::wallet($actor)] >= $bet && $this->availableBank($actor) >= $cover;
     }
 
     public function maximum(string $actor): int
@@ -40,8 +44,17 @@ final readonly class BankingMoney
         return min(
             $game->setup->options['max-bet'],
             intdiv($game->state['chips'][Seats::wallet($actor)], 2),
-            intdiv($game->state['chips'][$this->bank()], $game->state['blackjack'] ? 3 : 2)
+            intdiv($this->availableBank($actor), $game->state['blackjack'] ? 3 : 2)
         );
+    }
+
+    private function availableBank(string $actor): int
+    {
+        $game = $this->game;
+        $protected = $game->state['phase'] === 'betting'
+            ? (new BankCoverage($game->setup, $game->state['blackjack']))->pendingCover($game->state['chips'], $game->state['pending'], $actor) : 0;
+
+        return max(0, $game->state['chips'][$this->bank()] - $protected);
     }
 
     public function settle(): void
@@ -58,11 +71,8 @@ final readonly class BankingMoney
     public function canContinue(): bool
     {
         $game = $this->game;
-        $minimum = 2 * $game->setup->options['min-bet'];
-        $funded = array_filter(Seats::ids($game->setup), static fn (string $id): bool => $game->state['chips'][Seats::wallet($id)] >= $minimum);
 
-        return $game->state['blackjack'] ? $funded !== [] && $game->state['chips']['bank'] >= 3 * $game->setup->options['min-bet']
-            : count($funded) >= 2 && ($game->setup->options['rotate-bank'] || $game->state['chips'][$this->bank()] >= $minimum);
+        return (new BankCoverage($game->setup, $game->state['blackjack']))->canContinue($game->state['chips'], $game->state['banker']);
     }
 
     /** Rebuild exact transfers from independently checkable card outcomes. */

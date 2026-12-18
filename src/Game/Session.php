@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace P5ych0\CardGames\Game;
 
+use Closure;
 use DomainException;
 use P5ych0\CardGames\Runtime\GameServices;
 use RuntimeException;
@@ -54,12 +55,19 @@ final class Session
 
     public function act(GameCommand $command): void
     {
+        $this->mutate(function () use ($command): void {
+            $this->commit($command);
+        });
+    }
+
+    private function mutate(Closure $operation): mixed
+    {
         if ($this->acting) {
             throw new DomainException('A command is already in progress for this session. Retry from a fresh view.');
         }
         $this->acting = true;
         try {
-            $this->commit($command);
+            return $operation();
         } finally {
             $this->acting = false;
         }
@@ -79,6 +87,11 @@ final class Session
         $services = $this->services->copy();
         $candidate = GameRestorer::restore($this->module, $this->setup, $this->game->snapshot(), $services);
         $candidate->act(new GameCommand($command->actor, $command->action, $command->expectedRevision, $arguments));
+        $this->accept($candidate, $services);
+    }
+
+    private function accept(Game $candidate, GameServices $services): void
+    {
         // Validate the new state before committing either it or its random stream.
         $validatedServices = $services->copy();
         $validated = GameRestorer::restore($this->module, $this->setup, $candidate->snapshot(), $validatedServices);
@@ -87,9 +100,79 @@ final class Session
         ++$this->revision;
     }
 
+    public function timeout(string $playerId, int $deadline): bool
+    {
+        $this->setup->player($playerId);
+        if ($deadline < 1) {
+            throw new DomainException('A timeout requires a positive disconnect deadline.');
+        }
+
+        return $this->applyPolicy(static function (Game $game) use ($playerId, $deadline): bool {
+            if (!$game instanceof HandlesTimeout) {
+                return false;
+            }
+            $game->timeout($playerId, $deadline);
+
+            return true;
+        });
+    }
+
+    public function cancel(): bool
+    {
+        return $this->applyPolicy(static function (Game $game): bool {
+            if (!$game instanceof HandlesCancellation) {
+                return false;
+            }
+            $game->cancel();
+
+            return true;
+        });
+    }
+
+    private function applyPolicy(Closure $policy): bool
+    {
+        return $this->mutate(function () use ($policy): bool {
+            if ($this->revision === PHP_INT_MAX) {
+                throw new RuntimeException('The session revision limit has been reached.');
+            }
+            $services = $this->services->copy();
+            $candidate = GameRestorer::restore($this->module, $this->setup, $this->game->snapshot(), $services);
+            if ($this->view(new Viewer())->status->isTerminal()) {
+                throw new DomainException('A terminal game cannot process a lifecycle policy.');
+            }
+            if (!$policy($candidate)) {
+                return false;
+            }
+            $this->accept($candidate, $services);
+
+            return true;
+        });
+    }
+
     public function snapshot(): array
     {
         return ['version' => self::SNAPSHOT_VERSION, 'model' => $this->definition->identity->toArray(), 'setup' => $this->setup->toArray(),
             'revision' => $this->revision, 'random' => $this->services->random->snapshot(), 'state' => $this->game->snapshot()];
+    }
+
+    public function settlement(): GameSettlement
+    {
+        $copy = GameRestorer::restore($this->module, $this->setup, $this->game->snapshot(), $this->services->copy());
+        $view = $copy->view(new Viewer());
+        if (!$view->status->isTerminal()) {
+            throw new DomainException('The match is still running.');
+        }
+
+        return $copy instanceof ProvidesSettlement ? $copy->settlement() : GameSettlement::scoreOnly($view);
+    }
+
+    public function canRefundOriginalContributions(): bool
+    {
+        $copy = GameRestorer::restore($this->module, $this->setup, $this->game->snapshot(), $this->services->copy());
+        if ($copy->view(new Viewer())->status->isTerminal()) {
+            return false;
+        }
+
+        return $copy instanceof RefundableBeforePlay ? $copy->canRefundOriginalContributions() : $this->revision === 0;
     }
 }

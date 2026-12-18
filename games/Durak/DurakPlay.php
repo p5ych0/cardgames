@@ -27,10 +27,10 @@ final readonly class DurakPlay
                 $game->table->draw(Seats::hand($id));
             }
         }
-        if (!$game->table->deck->isEmpty()) {
-            $stock = $game->table->deck->stock();
-            $trump = $stock[array_key_last($stock)]->card->code;
-            $game->table->deck->cutAt(1);
+        if (!$game->table->isEmpty()) {
+            $stock = $game->table->stockIds();
+            $trump = $game->table->code($stock[array_key_last($stock)]);
+            $game->table->cutAt(1);
         } else {
             $hand = $game->table->codes(Seats::hand($order[array_key_last($order)]));
             $trump = $hand[array_key_last($hand)];
@@ -143,11 +143,11 @@ final readonly class DurakPlay
         $order[] = $state['defender'];
         foreach ($order as $id) {
             if (in_array($id, $state['active'], true)) {
-                $game->table->draw(Seats::hand($id), min($game->table->deck->count(), max(0, 6 - count($game->table->ids(Seats::hand($id))))));
+                $game->table->draw(Seats::hand($id), min($game->table->remaining(), max(0, 6 - count($game->table->ids(Seats::hand($id))))));
             }
         }
         $game->state['covered'] = $game->state['passed'] = [];
-        if ($game->table->deck->isEmpty()) {
+        if ($game->table->isEmpty()) {
             $game->state['active'] = array_values(array_filter($state['active'], static fn (string $id): bool => $game->table->ids(Seats::hand($id)) !== []));
         }
         if (count($game->state['active']) <= 1) {

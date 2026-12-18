@@ -25,12 +25,15 @@ final readonly class GameView
         array $actions = [],
         public array $scores = [],
         public ?GameResult $result = null,
+        public ?StructuredGameView $structured = null,
+        public ?RoundProgress $round = null,
     ) {
         Validate::text($title);
         Validate::id($phase);
         if (!array_is_list($lines) || !array_is_list($actions) || !array_is_list($scores)
             || ($status->isTerminal() && ($actions !== [] || $result === null))
             || (!$status->isTerminal() && $result !== null)
+            || ($status->isTerminal() && $round?->requiresReady === true)
         ) {
             throw new InvalidArgumentException('Invalid game view or terminal result.');
         }
@@ -45,6 +48,11 @@ final readonly class GameView
                 throw new InvalidArgumentException('Expected structured scores.');
             }
         }
+        $this->actions = $this->indexActions($actions);
+    }
+
+    private function indexActions(array $actions): array
+    {
         $indexed = [];
         foreach ($actions as $action) {
             if (!$action instanceof ActionDefinition || isset($indexed[$action->id])) {
@@ -52,7 +60,8 @@ final readonly class GameView
             }
             $indexed[$action->id] = $action;
         }
-        $this->actions = $indexed;
+
+        return $indexed;
     }
 
     public function action(string $id): ActionDefinition

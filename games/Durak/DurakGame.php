@@ -8,6 +8,7 @@ use P5ych0\CardGames\Game\ActionDefinition;
 use P5ych0\CardGames\Game\GameResult;
 use P5ych0\CardGames\Game\GameStatus;
 use P5ych0\CardGames\Game\GameView;
+use P5ych0\CardGames\Game\RefundableBeforePlay;
 use P5ych0\CardGames\Game\Score;
 use P5ych0\CardGames\Game\ScoreValue;
 use P5ych0\CardGames\Game\Viewer;
@@ -18,8 +19,13 @@ use P5ych0\CardGames\Input\Field;
 use P5ych0\CardGames\Input\InputSchema;
 use P5ych0\CardGames\Input\InputType;
 
-final class DurakGame extends CardGame
+final class DurakGame extends CardGame implements RefundableBeforePlay
 {
+    public function canRefundOriginalContributions(): bool
+    {
+        return $this->state['hand'] === 1 && $this->state['bout'] === 1 && $this->table->ids('attack') === [];
+    }
+
     public function view(Viewer $viewer): GameView
     {
         if ((new DealFlow($this))->pending()) {
@@ -27,7 +33,7 @@ final class DurakGame extends CardGame
         }
         $state = $this->state;
         $lines = ['Hand: ' . $state['hand'] . '/' . $this->setup->options['hands'], 'Exposed trump: ' . $state['trump_card'],
-            'Stock: ' . $this->table->deck->count(), 'Attacker: ' . $state['attacker'] . '; defender: ' . $state['defender'],
+            'Stock: ' . $this->table->remaining(), 'Attacker: ' . $state['attacker'] . '; defender: ' . $state['defender'],
             'Attacks: ' . (implode(', ', $this->table->codes('attack')) ?: '-'),
             'Covers: ' . (implode(', ', $this->table->codes('cover')) ?: '-')];
         $scores = [];

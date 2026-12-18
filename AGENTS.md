@@ -20,6 +20,15 @@
 - Require strict types, explicit imports, typed parameters/properties/returns
   and strict comparisons. Resolve every rule violation; do not suppress checks
   or raise budgets to accommodate a change.
+- Import every class through `use`, including PHP exceptions and attributes;
+  do not use inline fully qualified class names. Mark scalar secret parameters
+  with `SensitiveParameter` on contracts and implementations.
+- Keep command adapters, application services, policies, persistence interfaces
+  and serializers separate. Use typed values for money and lifecycle results.
+  Reuse existing behavior before introducing another service.
+- Multiple related writes share one transaction. Nested services never commit
+  their caller's transaction. External provider I/O and notifications run only
+  after the outer commit; durable work belongs in an outbox.
 - Recheck `scripts/rules.php` after refactoring and formatting. Extend the
   checker mutation tests when changing an enforced rule.
 - Add meaningful positive, negative, checkpoint and cross-session regressions

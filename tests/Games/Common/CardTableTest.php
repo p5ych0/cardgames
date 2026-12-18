@@ -27,7 +27,7 @@ final class CardTableTest extends TestCase
         $table->reset($random);
         self::assertSame(['hand' => [], 'pile' => []], $table->snapshot()['zones']);
         self::assertSame($physical, $table->snapshot()['deck']['physical_ids']);
-        self::assertSame([], $table->deck->discarded());
+        self::assertSame([], $table->discardedIds());
         self::assertGreaterThan(0, $random->snapshot()['counter']);
         $table->collect();
         self::assertSame(range(0, 31), $table->snapshot()['deck']['stock']);

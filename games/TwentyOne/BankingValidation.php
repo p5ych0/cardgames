@@ -32,6 +32,17 @@ final class BankingValidation
         }
     }
 
+    public static function baseStake(array $hand, array $options): int
+    {
+        $divisor = $hand['doubled'] ? 2 : 1;
+        State::require($hand['bet'] % $divisor === 0);
+        $base = intdiv($hand['bet'], $divisor);
+        State::require($base % 2 === 0);
+        State::integer($base, 2 * $options['min-bet'], 2 * $options['max-bet']);
+
+        return $base;
+    }
+
     private static function player(
         array $record,
         string $id,
@@ -45,10 +56,9 @@ final class BankingValidation
         $base = null;
         $firstRanks = [];
         foreach ($hands as $hand) {
-            $stake = intdiv($hand['bet'], $hand['doubled'] ? 2 : 1);
+            $stake = self::baseStake($hand, $options);
             State::require($base === null || $stake === $base);
             $base = $stake;
-            State::require($stake % 2 === 0 && $stake <= 2 * $options['max-bet']);
             $original = str_ends_with($hand['zone'], '-0');
             $cover = ($blackjack && $original ? intdiv(3 * $stake, 2) : $stake) + ($hand['doubled'] ? $stake : 0);
             State::require($hand['cover'] === $cover);

@@ -1,0 +1,124 @@
+# Persistent tables
+
+`TableService` manages a table independently of any one match. Empty tables have
+no game session. Seats are numbered from 1; occupied seats are sorted and mapped
+to `p1`, `p2`, etc. for each new match. External player identifiers may be numeric
+or UUID strings. Every match and session receives a fresh ID, while the table ID
+and increasing revision survive settlement.
+
+Register trusted module factories through `TableRegistryFactory`, then construct
+`TableRules`, `TableCodec`, a `TableStore`, and `TableService`. The bundled factory
+is returned by `config/tables.php`. A `TableActor` must come from verified host
+authentication. The local CLI's `--as` option is not authentication for a server.
+
+## Accounting and transaction ownership
+
+- `score_only`: no wallet, contribution or funding-port calls. Exact score
+  fractions remain structured in the completed match result.
+- `practice`: local chips, explicitly labelled in configuration and views. No
+  funding-port calls; it does not change a player profile balance.
+- `profile_reserved`: a `ReservationPort` is mandatory. Its `transaction()` must
+  be the same object as the store's transaction owner. Join, activation, house
+  bank and settlement must participate in that transaction. Provider network
+  calls never belong in this port.
+
+`fixed_stack` derives equal initial stacks from the contribution. Holdem also
+supports `individual_buy_in`: `FundingTerms(mode, 400, 'individual_buy_in', 1000)`
+admits explicitly chosen contributions from 400 through 1000 whole chips. A join
+supplies `buy_in`; 399, 1001 and a missing choice are rejected before any seat or
+reservation is created. The range belongs to the table, not the game.
+
+Frozen seats generate a typed `InitialStacks` map by local ID, separate from
+`GameSetup::options`. Checkpoints save this map. Individual mode does not insert
+the automatic scalar default. A conflicting explicit scalar, incomplete roster,
+contribution below the big blind or excessive total supply is rejected. Equal mode
+derives the same map from its scalar stack. The ordinary game CLI cannot submit
+arbitrary wallet allocations.
+
+Holdem conserves the sum of initial stacks and ranks final **net chip gains**.
+Contributions 400/750/1000 and returns 600/750/800 produce +200/0/-200; the largest
+final stack is not the winner. Structured views expose initial stacks and net
+values. Falling below the admission minimum during a match does not remove a
+participant. Zero final returns remain in settlement.
+
+Changing waiting terms releases holds and requires renewed consent. An individual
+contribution outside a new interval requires leaving and choosing again; it is
+never silently clamped. Conflicting stack options are rejected.
+`continuous_table` is deliberately unavailable. Competitive
+and profile-reserved tables permit only the secure uniform catalog; mandatory
+dealing options are enforced on creation and restoration.
+
+The blackjack organizer reserves the entire configured house bank at start.
+Ochko's banker is already a seated participant. Final payments come from typed
+`GameSettlement` balances, not winner or award lists. A persisted pending plan is
+recomputed from the restored game before it can be paid. Settlement closes all
+participations; a later match requires a new roster and new reservations.
+
+## Lifecycle
+
+Join creates the seat and hold atomically. Roster changes clear readiness. A
+configuration change releases waiting holds and clears all confirmations; only
+the participant's next explicit `ready` reserves the new contribution. Start
+requires every participant's consent, a permitted actual roster, current holds,
+and the owner or the configured unanimous-start system policy.
+
+Game commands carry both table revision and session ID/revision. At Holdem hand
+boundaries, every funded participant confirms `ready-next` for that match and
+completed hand. This does not reserve again. Busted players cannot continue.
+
+Disconnect retains the seat until its deadline. Expiry releases a waiting seat;
+in a running match it invokes the model's optional `HandlesTimeout` policy, or
+pauses and preserves the hand when that capability is absent. Reconnect uses
+verified player identity and replaces the controlling session. The old controller
+cannot read personal responses or act. Active leave records an intent without
+moving chips. Active close drains through settlement and then closes.
+
+`RefundableBeforePlay` is an optional model policy computed from validated state.
+It permits cancellation with original contributions before gameplay, including
+dealing preparation. Without that capability, a custom model may refund only an
+untouched session. After gameplay, optional `HandlesCancellation` rules may
+continue or complete the match. Without them, cancellation pauses and preserves
+the state and funds for recovery. Terminal games always use their actual result.
+See [custom lifecycle policies](LIFECYCLE-POLICIES.md) for transaction, readiness
+and settlement behavior.
+
+## Projections and storage
+
+`TableView` contains public seats, readiness, permitted roster sizes, current IDs,
+authorized actions and the model's authorized `GameView`. Holdem provides typed
+board, turn, pot, stacks, contributions, call amount and raise-to minimum. The
+owner has no special access to players' hands. Projections exclude snapshots,
+future cards, random keys, controllers, funding references and invitation tokens.
+
+`MemoryTableStore` detaches all snapshots and rejects access to an unfinished
+transaction from another process, Swoole coroutine or Fiber. `FileTableStore` commits tables and sessions as one
+private document, using compact JSON, bounded segments, 0700 directories, 0600
+files, nonblocking locks and atomic replacement. It is synchronous local storage;
+use the integration database adapter for distributed workers. Do not suspend or
+perform external I/O while a transaction or local lock is held. These tests do
+not constitute an Octane deployment test.
+
+## Local CLI
+
+Set `CARDGAMES_TABLE_DIR` to a private directory. For example:
+
+```sh
+php bin/table.php create demo --as=owner --profile=holdem --players=2,3,4,5,6 \
+  --mode=practice --buy-in=600 '--options={"dealer":"house","cut":false,"hands":1}'
+php bin/table.php join demo --as=alice --revision=0 '--arguments={"seat":2,"invite":null}'
+php bin/table.php join demo --as=bob --revision=1 '--arguments={"seat":5,"invite":null}'
+php bin/table.php ready demo --as=alice --revision=2
+php bin/table.php ready demo --as=bob --revision=3
+php bin/table.php start demo --as=owner --revision=4
+php bin/table.php show demo --as=alice
+php bin/table.php list --profile=holdem --free=true
+```
+
+Use the returned session ID and revision in `act --arguments`, whose JSON fields
+are `session_id`, `session_revision`, `action`, and `arguments`. `ready-next`
+accepts `session_id` and `round`. Commands include `leave`, `unready`, `disconnect`,
+`reconnect`, `close`, `cancel`, and trusted local `expire` / `settle` (without
+`--as`). The original single-session CLI remains available.
+
+`bash scripts/check-table-cli.sh` runs the executable lifecycle, privacy and
+stale-command smoke test. It is included in the Composer/Compose gate.

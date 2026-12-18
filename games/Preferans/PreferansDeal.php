@@ -41,7 +41,7 @@ final readonly class PreferansDeal
     {
         $game = $this->game;
         $state = &$game->state;
-        $game->dealer->shuffle($game->table->deck, $game->services->random, $state['dealer'], $type);
+        $game->dealer->shuffle($game->table, $game->services->random, $state['dealer'], $type);
         $state['shuffle_choices'][$state['dealer']] = $type;
         $state['shuffle_type'] = $type;
         $state['phase'] = 'cut';
@@ -51,7 +51,7 @@ final readonly class PreferansDeal
     public function cut(int $count): void
     {
         $game = $this->game;
-        $game->dealer->cut($game->table->deck, $game->state['actor'], $count);
+        $game->dealer->cut($game->table, $game->state['actor'], $count);
         $game->state['cut'] = $count;
         $game->state['phase'] = 'deal';
         $game->state['actor'] = $game->state['dealer'];
@@ -63,7 +63,7 @@ final readonly class PreferansDeal
         $state = &$game->state;
         $ids = Seats::ids($game->setup);
         $game->dealer->complete($state['dealer']);
-        $state['deal_order'] = array_reverse(array_map($game->table->code(...), array_column($game->table->deck->stock(), 'id')));
+        $state['deal_order'] = array_reverse(array_map($game->table->code(...), $game->table->stockIds()));
         foreach (self::packets(PreferansSeats::hands($ids, $state['dealer'])) as $zone) {
             $game->table->draw($zone, 2);
         }

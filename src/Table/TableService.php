@@ -1,0 +1,128 @@
+<?php
+
+declare(strict_types=1);
+
+namespace P5ych0\CardGames\Table;
+
+use Closure;
+use DomainException;
+use InvalidArgumentException;
+use P5ych0\CardGames\Runtime\Clock;
+use P5ych0\CardGames\Runtime\SystemClock;
+
+final readonly class TableService
+{
+    private TableFunding $funding;
+    private TableSeating $seating;
+    private TableCommands $commands;
+    private TableAccess $access;
+    private TableProjection $projection;
+
+    public function __construct(private TableStore $store, private TableRules $rules,
+        private Clock $clock = new SystemClock(), private TableIds $ids = new SecureTableIds(),
+        ?ReservationPort $reservations = null, private ParticipationPolicy $policy = new LocalParticipationPolicy())
+    {
+        $this->access = new TableAccess();
+        $this->projection = new TableProjection();
+        $this->funding = new TableFunding($store->transaction(), $clock, $ids, $reservations);
+        $this->seating = new TableSeating($rules, $this->funding, $ids, $clock, $policy, $this->access);
+        $this->commands = new TableCommands($this->seating, new TableLifecycle($rules, $this->funding, $ids, $clock, $policy), $this->access);
+    }
+
+    public function create(TableActor $actor, TableConfig $config, ?string $id = null): TableView
+    {
+        if ($actor->isSystem()) {
+            throw new DomainException('Tables require an authenticated owner.');
+        }
+        $config = $this->rules->normalize($config);
+        $this->funding->requireAdapter($config);
+        $this->policy->require($actor, $config, 'create');
+
+        return $this->store->transaction()->run(function () use ($actor, $config, $id): TableView {
+            $table = new Table($id ?? $this->ids->next('table'), $actor->playerId, $config);
+            $this->store->insert($table);
+
+            return $this->projection->view($table, $actor);
+        });
+    }
+
+    public function view(string $id, TableActor $actor): TableView
+    {
+        $table = $this->store->find($id);
+        $this->access->requireView($table, $actor, $this->clock->now());
+
+        return $this->projection->view($table, $actor);
+    }
+
+    public function find(string $id, TableActor $actor): TableView
+    {
+        return $this->view($id, $actor);
+    }
+
+    /** @return list<TableView> */
+    public function list(TableActor $actor, TableFilter $filter = new TableFilter()): array
+    {
+        $views = [];
+        foreach ($this->store->ids() as $id) {
+            $table = $this->store->find($id);
+            if ($filter->accepts($table) && $this->access->visible($table, $actor, $this->clock->now())) {
+                $seat = $table->seat($actor->playerId);
+                if ($seat === null || $seat->controllerId === $actor->controllerId) {
+                    $views[] = $this->projection->view($table, $actor);
+                }
+            }
+        }
+
+        return $views;
+    }
+
+    public function execute(TableCommand $command, TableActor $actor): TableView
+    {
+        return $this->change($command->tableId, $command->expectedRevision, $actor,
+            function (Table $table) use ($command, $actor): void {
+                $this->commands->execute($table, $actor, $command);
+            }, $command->operation === TableOperation::Reconnect);
+    }
+
+    public function configure(string $id, int $revision, TableActor $actor, TableConfig $config): TableView
+    {
+        return $this->change($id, $revision, $actor, function (Table $table) use ($actor, $config): void {
+            $this->access->requireOwner($table, $actor);
+            $this->seating->configure($table, $config);
+        });
+    }
+
+    public function invite(string $id, int $revision, TableActor $actor, string $recipient, int $expiresAt): InvitationGrant
+    {
+        if ($expiresAt <= $this->clock->now()) {
+            throw new InvalidArgumentException('Invitations must expire in the future.');
+        }
+        $token = bin2hex(random_bytes(32));
+        $invitation = new TableInvitation($this->ids->next('invite'), $recipient, hash('sha256', $token), $expiresAt);
+        $view = $this->change($id, $revision, $actor, function (Table $table) use ($actor, $invitation): void {
+            $this->access->requireOwner($table, $actor);
+            $table->invite($invitation);
+        });
+
+        return new InvitationGrant($invitation->id, $token, $expiresAt, $view);
+    }
+
+    private function change(string $id, int $revision, TableActor $actor, Closure $operation, bool $reconnect = false): TableView
+    {
+        return $this->store->transaction()->run(function () use ($id, $revision, $actor, $operation, $reconnect): TableView {
+            $table = $this->store->find($id);
+            if (!$actor->isSystem() && !$reconnect) {
+                $this->access->requireView($table, $actor, $this->clock->now());
+            }
+            if ($table->revision() !== $revision) {
+                throw new DomainException('The table changed. Read the current revision.');
+            }
+            $this->funding->requireAdapter($table->config());
+            $operation($table);
+            $table->advance($revision);
+            $this->store->save($table, $revision);
+
+            return $this->projection->view($table, $actor);
+        });
+    }
+}

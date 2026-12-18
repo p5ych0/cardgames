@@ -7,6 +7,7 @@ namespace P5ych0\CardGames\Games\Preferans;
 use P5ych0\CardGames\Components\Dealer;
 use P5ych0\CardGames\Game\GameSetup;
 use P5ych0\CardGames\Game\GameView;
+use P5ych0\CardGames\Game\RefundableBeforePlay;
 use P5ych0\CardGames\Game\Viewer;
 use P5ych0\CardGames\Games\Common\CardGame;
 use P5ych0\CardGames\Games\Common\CardTable;
@@ -14,8 +15,14 @@ use P5ych0\CardGames\Games\Common\Seats;
 use P5ych0\CardGames\Runtime\GameServices;
 use P5ych0\CardGames\Runtime\ShuffleCatalog;
 
-final class PreferansGame extends CardGame
+final class PreferansGame extends CardGame implements RefundableBeforePlay
 {
+    public function canRefundOriginalContributions(): bool
+    {
+        return $this->state['hand'] === 1 && $this->state['bids'] === [] && $this->state['votes'] === []
+            && in_array($this->state['phase'], ['shuffle', 'cut', 'deal', 'auction'], true);
+    }
+
     public function __construct(
         GameSetup $setup,
         GameServices $services,

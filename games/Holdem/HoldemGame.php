@@ -5,9 +5,14 @@ declare(strict_types=1);
 namespace P5ych0\CardGames\Games\Holdem;
 
 use P5ych0\CardGames\Game\ActionDefinition;
+use P5ych0\CardGames\Game\ChipBalance;
 use P5ych0\CardGames\Game\GameResult;
+use P5ych0\CardGames\Game\GameSettlement;
 use P5ych0\CardGames\Game\GameStatus;
 use P5ych0\CardGames\Game\GameView;
+use P5ych0\CardGames\Game\ProvidesSettlement;
+use P5ych0\CardGames\Game\RefundableBeforePlay;
+use P5ych0\CardGames\Game\RoundProgress;
 use P5ych0\CardGames\Game\Score;
 use P5ych0\CardGames\Game\ScoreValue;
 use P5ych0\CardGames\Game\Viewer;
@@ -18,8 +23,13 @@ use P5ych0\CardGames\Input\Field;
 use P5ych0\CardGames\Input\InputSchema;
 use P5ych0\CardGames\Input\InputType;
 
-final class HoldemGame extends CardGame
+final class HoldemGame extends CardGame implements ProvidesSettlement, RefundableBeforePlay
 {
+    public function canRefundOriginalContributions(): bool
+    {
+        return $this->state['actions'] === [] && $this->state['history'] === [];
+    }
+
     public function view(Viewer $viewer): GameView
     {
         if ((new DealFlow($this))->pending()) {
@@ -39,7 +49,9 @@ final class HoldemGame extends CardGame
         }
         array_push($lines, ...$this->showdown());
         $terminal = $state['phase'] === 'finished';
-        $ranking = self::ranking($stacks);
+        $ranking = self::ranking($this->setup->initialStacks->net($stacks));
+        $actions = $viewer->playerId === null ? [] : $this->actions($viewer->playerId);
+        $between = $state['phase'] === 'between';
 
         return new GameView(
             'No-Limit Texas Holdem',
@@ -47,10 +59,41 @@ final class HoldemGame extends CardGame
             $terminal ? GameStatus::Finished
             : ($state['phase'] === 'between' ? GameStatus::Waiting : GameStatus::Active),
             $lines,
-            $viewer->playerId === null ? [] : $this->actions($viewer->playerId),
+            $actions,
             $scores,
-            $terminal ? new GameResult('completed', 'Final chip standings.', $ranking[0], ranking: $ranking) : null
+            $terminal ? new GameResult('completed', 'Final net chip gains.', $ranking[0], ranking: $ranking) : null,
+            $this->projection($viewer, $stacks, $actions),
+            new RoundProgress($state['hand'], $between ? array_keys(array_filter($stacks)) : [], $between),
         );
+    }
+
+    private function projection(Viewer $viewer, array $stacks, array $actions): HoldemProjection
+    {
+        $state = $this->state;
+        $id = $viewer->playerId;
+        $actor = $state['phase'] === 'betting' ? $state['actor'] : null;
+        $call = $id !== null && $id === $actor ? min($stacks[$id], max(0, $state['round']['to_call'] - $state['round']['street'][$id])) : 0;
+        $minimumRaise = null;
+        foreach ($actions as $action) {
+            if ($action->id === 'raise') {
+                $minimumRaise = $action->input->fields['total']->minimum;
+            }
+        }
+
+        return new HoldemProjection($this->table->codes('board'), $actor, $state['chips']['pot'], $stacks,
+            $state['contributions'], $id, $id === null ? [] : $this->table->codes(Seats::hand($id)), $call, $minimumRaise, $this->revealedHands(),
+            $this->setup->initialStacks->amounts, $this->setup->initialStacks->net($stacks));
+    }
+
+    public function settlement(): GameSettlement
+    {
+        $final = GameSettlement::scoreOnly($this->view(new Viewer()));
+        $players = [];
+        foreach ($this->setup->players as $player) {
+            $players[$player->id] = new ChipBalance($this->setup->initialStacks->amount($player->id), $this->state['chips'][Seats::wallet($player->id)]);
+        }
+
+        return new GameSettlement($final->outcome, $players, scores: $final->scores);
     }
 
     private function players(array &$lines): array
@@ -63,7 +106,9 @@ final class HoldemGame extends CardGame
             $lines[] = $id . ': ' . $stacks[$id] . ' chips; committed ' . $state['contributions'][$id]
                 . (in_array($id, $state['folded'], true) ? '; folded' : '');
             $scores[] = new Score($id, $player->name, 'match', ['chips' => new ScoreValue($stacks[$id]),
-                'committed' => new ScoreValue($state['contributions'][$id])]);
+                'committed' => new ScoreValue($state['contributions'][$id]),
+                'initial' => new ScoreValue($this->setup->initialStacks->amount($id)),
+                'net' => new ScoreValue($stacks[$id] - $this->setup->initialStacks->amount($id))]);
         }
 
         return [$scores, $stacks];
@@ -87,10 +132,8 @@ final class HoldemGame extends CardGame
         $lines = [];
         if ($state['phase'] !== 'betting') {
             $last = $state['history'][array_key_last($state['history'])];
-            if (count($last['live']) > 1) {
-                foreach ($last['hands'] as $id => $cards) {
-                    $lines[] = $id . ' shows ' . implode(', ', $cards) . ': ' . PokerHand::label(PokerHand::best([...$last['board'], ...$cards]));
-                }
+            foreach ($this->revealedHands() as $id => $cards) {
+                $lines[] = $id . ' shows ' . implode(', ', $cards) . ': ' . PokerHand::label(PokerHand::best([...$last['board'], ...$cards]));
             }
             foreach ($last['pots'] as $index => $pot) {
                 $lines[] = ($pot['refund'] ? 'Uncalled return ' : 'Pot ') . ($index + 1) . ': ' . $pot['amount'] . ' to ' . implode(', ', $pot['winners']);
@@ -100,11 +143,21 @@ final class HoldemGame extends CardGame
         return $lines;
     }
 
+    private function revealedHands(): array
+    {
+        if ($this->state['phase'] === 'betting') {
+            return [];
+        }
+        $last = $this->state['history'][array_key_last($this->state['history'])];
+
+        return count($last['live']) > 1 ? $last['hands'] : [];
+    }
+
     private function actions(string $actor): array
     {
         $state = $this->state;
         if ($state['phase'] === 'between') {
-            return [new ActionDefinition('next', 'Deal next hand')];
+            return $state['chips'][Seats::wallet($actor)] > 0 ? [new ActionDefinition('next', 'Deal next hand')] : [];
         }
         if ($state['phase'] !== 'betting' || $state['actor'] !== $actor) {
             return [];

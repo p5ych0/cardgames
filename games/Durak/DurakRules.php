@@ -85,8 +85,7 @@ final class DurakRules
         State::integer($state['hand'], 1, $game->setup->options['hands']);
         State::integer($state['bout'], 1, 100000);
         State::integer($state['limit'], 1, self::cap($game));
-        State::require(in_array($state['trump'], ['S', 'H', 'D', 'C'], true));
-        State::require(Cards::suit($state['trump_card']) === $state['trump'] && in_array($state['trump_card'], array_column($game->table->snapshot()['deck']['cards'], 'code'), true));
+        self::trump($game);
         State::subset($state['active'], $ids);
         State::subset($state['passed'], $ids);
         foreach (['attacker', 'original', 'defender', 'actor'] as $key) {
@@ -103,6 +102,17 @@ final class DurakRules
         self::phase($game, $ids, $boundary, $attack, $cover);
         foreach ($ids as $id) {
             State::require(in_array($id, $state['active'], true) || $game->table->ids(Seats::hand($id)) === []);
+        }
+    }
+
+    private static function trump(DurakGame $game): void
+    {
+        $state = $game->state;
+        State::require(in_array($state['trump'], ['S', 'H', 'D', 'C'], true));
+        State::require(Cards::suit($state['trump_card']) === $state['trump'] && in_array($state['trump_card'], array_column($game->table->snapshot()['deck']['cards'], 'code'), true));
+        $deck = $game->table->snapshot()['deck'];
+        if ($deck['stock'] !== []) {
+            State::require($state['trump_card'] === $deck['cards'][$deck['stock'][0]]['code']);
         }
     }
 
@@ -126,7 +136,7 @@ final class DurakRules
     {
         $state = $game->state;
         if ($boundary) {
-            State::require($attack === [] && $cover === [] && count($state['active']) <= 1 && $game->table->deck->isEmpty());
+            State::require($attack === [] && $cover === [] && count($state['active']) <= 1 && $game->table->isEmpty());
             $holding = array_values(array_filter($ids, static fn (string $id): bool => $game->table->ids(Seats::hand($id)) !== []));
             State::require($state['active'] === $holding && $state['history'][array_key_last($state['history'])] === ($holding[0] ?? ''));
         } else {

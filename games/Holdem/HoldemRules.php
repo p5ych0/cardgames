@@ -18,8 +18,8 @@ final class HoldemRules
         $ids = Seats::ids($setup);
 
         return ['phase' => 'betting', 'hand' => 1, 'button' => $ids[0], 'actor' => $ids[0], 'street' => 'preflop',
-            'active' => [], 'folded' => [], 'before' => [], 'contributions' => [], 'round' => [], 'history' => [],
-            'chips' => ['pot' => 0, ...array_fill_keys(array_map(Seats::wallet(...), $ids), $setup->options['stack'])]];
+            'active' => [], 'folded' => [], 'actions' => [], 'before' => [], 'contributions' => [], 'round' => [], 'history' => [],
+            'chips' => ['pot' => 0, ...array_combine(array_map(Seats::wallet(...), $ids), array_values($setup->initialStacks->amounts))]];
     }
 
     public static function settlement(array $record, array $ids): array
@@ -66,6 +66,7 @@ final class HoldemRules
         self::positions($game, $ids);
         self::bettingRound($game, $ids);
         self::balances($game, $ids, $balances);
+        HoldemTrace::validate($game);
     }
 
     private static function positions(HoldemGame $game, array $ids): void
@@ -83,7 +84,7 @@ final class HoldemRules
         foreach ($ids as $id) {
             State::require(count($game->table->ids(Seats::hand($id))) === (in_array($id, $state['active'], true) ? 2 : 0));
         }
-        State::require(count($game->table->deck->discarded()) === ['preflop' => 0, 'flop' => 1, 'turn' => 2, 'river' => 3][$state['street']]);
+        State::require(count($game->table->discardedIds()) === ['preflop' => 0, 'flop' => 1, 'turn' => 2, 'river' => 3][$state['street']]);
     }
 
     private static function bettingRound(HoldemGame $game, array $ids): void
@@ -101,7 +102,7 @@ final class HoldemRules
     private static function history(HoldemGame $game, array $ids): array
     {
         $state = $game->state;
-        $balances = array_fill_keys($ids, $game->setup->options['stack']);
+        $balances = $game->setup->initialStacks->amounts;
         State::require(array_is_list($state['history']) && count($state['history']) === $state['hand'] - (int) !in_array($state['phase'], ['between', 'finished'], true));
         foreach ($state['history'] as $record) {
             State::require(is_array($record));
@@ -122,7 +123,7 @@ final class HoldemRules
         $state = $game->state;
         $chips = new ChipLedger($state['chips']);
         Validate::keys($state['chips'], ['pot', ...array_map(Seats::wallet(...), $ids)]);
-        State::require($chips->total() === count($ids) * $game->setup->options['stack']);
+        State::require($chips->total() === $game->setup->initialStacks->total);
         if ($state['phase'] === 'betting') {
             State::require($state['before'] === $balances && count((new HoldemPlay($game))->live()) > 1);
             State::require(in_array($state['actor'], Betting::pending($state['round'], $chips, (new HoldemPlay($game))->live()), true));

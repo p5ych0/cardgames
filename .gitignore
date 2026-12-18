@@ -1,6 +1,8 @@
 /vendor/
+/.tables/
 /.state/
 /.phpunit.cache/
 /coverage/
 /.env
 *.log
+!docs/reports/audit-before.log

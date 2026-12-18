@@ -19,7 +19,7 @@ final readonly class BankingShoe
     public function prepare(bool $next): bool
     {
         $game = $this->game;
-        if ($next && !$this->needsShuffle(array_column($game->table->deck->stock(), 'id'))) {
+        if ($next && !$this->needsShuffle($game->table->stockIds())) {
             foreach (array_keys($game->table->snapshot()['zones']) as $zone) {
                 $game->table->discard($zone);
             }
@@ -80,7 +80,7 @@ final readonly class BankingShoe
             $used = [...$used, ...$physical];
         }
         State::require(count($game->dealer->snapshot()['rounds']) === $shoe);
-        $actual = array_column($game->table->deck->discarded(), 'id');
+        $actual = $game->table->discardedIds();
         sort($actual);
         sort($discarded);
         State::require($actual === $discarded);

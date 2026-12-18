@@ -44,7 +44,7 @@ final class Dealer
         $this->rounds[] = $round;
     }
 
-    public function shuffle(Deck $deck, RandomStream $random, string $actor, string $type): void
+    public function shuffle(Deck|DealingPack $deck, RandomStream $random, string $actor, string $type): void
     {
         $this->requireActor($actor, 'shuffle');
         $deck->shuffle($this->shufflers->create($type, count($this->rounds), $random));
@@ -54,7 +54,7 @@ final class Dealer
         $this->rounds[$index]['phase'] = $this->current()['cutter'] === null ? 'deal' : 'cut';
     }
 
-    public function cut(Deck $deck, string $actor, int $count): void
+    public function cut(Deck|DealingPack $deck, string $actor, int $count): void
     {
         $this->requireActor($actor, 'cut');
         $round = $this->current();

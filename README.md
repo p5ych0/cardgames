@@ -1,6 +1,7 @@
+[![CI](https://github.com/p5ych0/cardgames/actions/workflows/ci.yml/badge.svg)](https://github.com/p5ych0/cardgames/actions/workflows/ci.yml) [![Coverage](https://img.shields.io/badge/coverage-95.63%25-brightgreen)](#development-and-coverage)
+
 # CardGames
 
-[![CI](https://github.com/p5ych0/cardgames/actions/workflows/ci.yml/badge.svg)](https://github.com/p5ych0/cardgames/actions/workflows/ci.yml) [![Coverage](https://img.shields.io/badge/coverage-98.79%25-brightgreen)](#development-and-coverage)
 [![PHP](https://img.shields.io/badge/PHP-8.5%2B-777BB4)](composer.json)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 
@@ -243,6 +244,19 @@ adapter cannot satisfy. There is no scheduler, bot runner, network transport,
 public replay log or tournament service. The registered participant roster is
 fixed for one session; models may track active/eliminated roles within it.
 
+## Persistent tables and independent services
+
+`TableService` adds persistent seats, readiness, controller replacement, frozen
+match rosters, separate hand consent and exact settlement. Holdem supports fixed
+or individual contributions; practice and score-only play do not touch wallets.
+See [the table API and CLI](docs/TABLES.md), [worker ownership](docs/OCTANE.md),
+and [the complete local verification report](docs/LOBBY-PLAYER-VERIFICATION.md).
+The companion GamePlayer and GameLobby packages remain independent; their
+PostgreSQL reference application contains the cross-package adapters.
+
+Custom games can provide [timeout and cancellation rules](docs/LIFECYCLE-POLICIES.md),
+including automatic actions, continued play and model-computed final settlement.
+
 ## Development and coverage
 
 ```bash
@@ -254,10 +268,10 @@ Validated with PHP 8.5.11, PHPUnit 13.5.4 and PCOV 1.0.12:
 
 | Check | Result |
 | --- | --- |
-| PHPUnit | 642 tests, 6853 assertions |
+| PHPUnit | 826 tests, 7479 assertions |
 | Failures / errors / skipped | 0 / 0 / 0 |
-| Backend rules | 167 PHP files, 0 violations |
-| Line coverage | 98.79% (3509/3552) |
+| Backend rules | 292 PHP files, 0 violations |
+| Line coverage | 95.63% (4792/5011) |
 
 Both commands run through Docker Compose without modifying the source tree or
 installing host dependencies. Checks include platform and Composer validation,
@@ -300,3 +314,7 @@ Contributor budgets and mandatory checks are in [AGENTS.md](AGENTS.md).
 ## License
 
 [MIT](LICENSE).
+
+For slower coverage workers, use `COMPOSER_PROCESS_TIMEOUT=900 bash scripts/coverage.sh`.
+The runner forwards this bounded Composer process limit into the container; the
+default remains 300 seconds. It does not change code budgets or omit test cases.

@@ -29,7 +29,8 @@ final class PreferansShuffleState
         $preferences = array_fill_keys($playerIds, '');
         foreach ($state['history'] as $index => $record) {
             $game->shufflers->require($record['shuffle_type']);
-            State::require($rounds[$index]['seat'] === $record['dealer'] && $rounds[$index]['shuffle'] === $record['shuffle_type']);
+            State::require($rounds[$index]['seat'] === $record['dealer'] && $rounds[$index]['shuffle'] === $record['shuffle_type']
+                && $rounds[$index]['cut'] === $record['cut']);
             $preferences[$record['dealer']] = $record['shuffle_type'];
         }
         if ($state['phase'] === 'shuffle') {

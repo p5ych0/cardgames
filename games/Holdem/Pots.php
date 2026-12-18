@@ -9,7 +9,7 @@ use P5ych0\CardGames\Games\Common\State;
 
 final class Pots
 {
-    /** Split each contribution layer separately; the order starts left of the button.
+    /** Merge adjacent layers with the same contenders before splitting odd chips.
      * @param array<string, int> $contributions
      * @param array<string, list<int>> $hands Live hand strengths only.
      * @param list<string> $order Odd-chip priority.
@@ -24,22 +24,13 @@ final class Pots
                 State::integer($value, 0, 14);
             }
         }
-        $levels = array_values(array_unique(array_filter($contributions, static fn (int $n): bool => $n > 0)));
-        sort($levels);
-        $previous = 0;
         $awards = array_fill_keys($order, 0);
         $pots = [];
-        foreach ($levels as $level) {
-            $contributors = array_keys(array_filter($contributions, static fn (int $n): bool => $n >= $level));
-            $amount = ($level - $previous) * count($contributors);
-            $eligible = array_values(array_intersect($order, $contributors, array_keys($hands)));
-            $refund = count($contributors) === 1;
-            if ($refund) {
-                $winners = $contributors;
+        foreach (self::layers($contributions, array_keys($hands), $order) as $layer) {
+            ['amount' => $amount, 'eligible' => $eligible, 'refund' => $refund] = $layer;
+            if ($refund !== '') {
+                $winners = [$refund];
             } else {
-                if ($eligible === []) {
-                    throw new DomainException('A contested pot has no eligible live hand.');
-                }
                 $best = max(array_intersect_key($hands, array_flip($eligible)));
                 $winners = array_values(array_filter($eligible, static fn (string $id): bool => $hands[$id] === $best));
             }
@@ -48,10 +39,35 @@ final class Pots
             foreach ($winners as $index => $id) {
                 $awards[$id] += $share + (int) ($index < $odd);
             }
-            $pots[] = ['amount' => $amount, 'eligible' => $eligible, 'winners' => $winners, 'refund' => $refund];
-            $previous = $level;
+            $pots[] = ['amount' => $amount, 'eligible' => $eligible, 'winners' => $winners, 'refund' => $refund !== ''];
         }
 
         return ['awards' => $awards, 'pots' => $pots];
+    }
+
+    private static function layers(array $contributions, array $live, array $order): array
+    {
+        $levels = array_values(array_unique(array_filter($contributions, static fn (int $amount): bool => $amount > 0)));
+        sort($levels);
+        $previous = 0;
+        $layers = [];
+        foreach ($levels as $level) {
+            $contributors = array_keys(array_filter($contributions, static fn (int $amount): bool => $amount >= $level));
+            $amount = ($level - $previous) * count($contributors);
+            $eligible = array_values(array_intersect($order, $contributors, $live));
+            $refund = count($contributors) === 1 ? $contributors[0] : '';
+            if ($refund === '' && $eligible === []) {
+                throw new DomainException('A contested pot has no eligible live hand.');
+            }
+            $last = array_key_last($layers);
+            if ($last !== null && $refund === '' && $layers[$last]['refund'] === '' && $layers[$last]['eligible'] === $eligible) {
+                $layers[$last]['amount'] += $amount;
+            } else {
+                $layers[] = ['amount' => $amount, 'eligible' => $eligible, 'refund' => $refund];
+            }
+            $previous = $level;
+        }
+
+        return $layers;
     }
 }

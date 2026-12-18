@@ -39,10 +39,16 @@ On their subsequent deal they may choose a new type or use `keep-shuffle` to
 confirm their saved preference. Preferences belong to participant IDs, not to
 seat labels displayed by the terminal, and survive process restarts.
 
-Built-in IDs are `uniform`, `riffle`, `overhand` and `hindu`. The last three use
-seven passes of CardDeck's corresponding algorithms. Their random source is the
+Built-in IDs are `uniform`, `riffle`, `overhand` and `hindu`. Riffle and overhand use
+seven passes. Hindu uses 35 passes with packets of 1-12 cards. Their random source is the
 session's saved stream through `StreamEngine`; the descriptions do not imply
 that these algorithms have identical statistical properties.
+
+Table-specific catalogs take an immutable, nonempty allow-list. Competitive tables
+and tables reserving profile funds allow only `uniform`, use server-created secure
+streams and enforce their required dealing options again during restoration.
+Physical shuffles belong to friendly play without profile reservations. Trusted
+test catalogs remain separate. See [worker ownership](OCTANE.md).
 
 After selection, the assigned cutter acts if required. The dealer then confirms
 `deal`. Without a required cut, selection proceeds directly to `deal`. Changing

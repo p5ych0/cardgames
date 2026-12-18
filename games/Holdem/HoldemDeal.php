@@ -29,6 +29,7 @@ final readonly class HoldemDeal
         }
         $state['before'] = array_combine($ids, array_map(static fn (string $id): int => $chips->balance(Seats::wallet($id)), $ids));
         $state['folded'] = [];
+        $state['actions'] = [];
         $state['contributions'] = array_fill_keys($ids, 0);
         $state['round'] = Betting::initial($ids, $game->setup->options['big-blind'], true);
         $state['street'] = 'preflop';
@@ -55,7 +56,7 @@ final readonly class HoldemDeal
         (new DealFlow($game))->validate($seat, $cutter, 4, $automatic);
         $ids = Seats::ids($game->setup);
         $button = $ids[0];
-        $balances = array_fill_keys($ids, $game->setup->options['stack']);
+        $balances = $game->setup->initialStacks->amounts;
         foreach ($game->dealer->snapshot()['rounds'] as $index => $round) {
             if ($index > 0) {
                 $record = $game->state['history'][$index - 1];

@@ -48,7 +48,10 @@
             "@rules",
             "@rules:self-test"
         ],
-        "integration": "bash scripts/check-cli.sh",
+        "integration": [
+            "bash scripts/check-cli.sh",
+            "bash scripts/check-table-cli.sh"
+        ],
         "check": [
             "@check:quality",
             "@test",

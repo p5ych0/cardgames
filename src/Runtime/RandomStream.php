@@ -7,13 +7,14 @@ namespace P5ych0\CardGames\Runtime;
 use InvalidArgumentException;
 use P5ych0\CardGames\Support\Validate;
 use RuntimeException;
+use SensitiveParameter;
 
 /** A private keyed stream; do not expose its checkpoint as public replay data. */
 final class RandomStream
 {
     private const string ALGORITHM = 'hmac-sha256-counter-v1';
 
-    private function __construct(private readonly string $key, private int $counter)
+    private function __construct(#[SensitiveParameter] private readonly string $key, private int $counter)
     {
         if (PHP_INT_SIZE < 8) {
             throw new RuntimeException('The random stream requires 64-bit PHP.');
@@ -25,7 +26,7 @@ final class RandomStream
         return new self(random_bytes(32), 0);
     }
 
-    public static function seeded(string $seed): self
+    public static function seeded(#[SensitiveParameter] string $seed): self
     {
         return new self(hash('sha256', $seed, true), 0);
     }

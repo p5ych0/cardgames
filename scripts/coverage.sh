@@ -15,7 +15,8 @@ CGID=${CGID:-$(id -g)}
 PHP_IMAGE=$image
 export CUID CGID PHP_IMAGE
 
-if docker compose -f docker-compose.yml run --name "$container" --no-deps -T php \
+if docker compose -f docker-compose.yml run --name "$container" --no-deps -T \
+    -e COMPOSER_PROCESS_TIMEOUT="${COMPOSER_PROCESS_TIMEOUT:-900}" php \
     /bin/bash /source/scripts/check.sh --container --coverage; then
     status=0
 else

@@ -12,6 +12,7 @@ use P5ych0\CardGames\Game\GameModule;
 use P5ych0\CardGames\Game\GameSetup;
 use P5ych0\CardGames\Game\ModelIdentity;
 use P5ych0\CardGames\Game\PlayerLimits;
+use P5ych0\CardGames\Game\SetupNormalizer;
 use P5ych0\CardGames\Games\Common\Cards;
 use P5ych0\CardGames\Games\Common\CardTable;
 use P5ych0\CardGames\Games\Common\Seats;
@@ -22,7 +23,7 @@ use P5ych0\CardGames\Input\InputType;
 use P5ych0\CardGames\Runtime\GameServices;
 use P5ych0\CardGames\Runtime\ShuffleCatalog;
 
-final class HoldemModule implements GameModule
+final class HoldemModule implements GameModule, SetupNormalizer
 {
     public function __construct(private ShuffleCatalog $shufflers = new ShuffleCatalog())
     {
@@ -43,7 +44,7 @@ final class HoldemModule implements GameModule
                     choices: ['players' => 'Player on the button', 'house' => 'Automatic dealer']
                 ),
                 new Field('cut', 'Require a cut before dealing', InputType::Boolean, default: true),
-                new Field('shuffle', 'Automatic dealer shuffle', InputType::Choice, default: 'uniform', choices: $this->shufflers->choices()),
+                new Field('shuffle', 'Automatic dealer shuffle', InputType::Choice, default: array_key_first($this->shufflers->choices()), choices: $this->shufflers->choices()),
                 new Field('stack', 'Starting chips per player', InputType::Integer, default: 1000, minimum: 2, maximum: 1000000),
                 new Field('small-blind', 'Small blind', InputType::Integer, default: 5, minimum: 1, maximum: 50000),
                 new Field('big-blind', 'Big blind', InputType::Integer, default: 10, minimum: 2, maximum: 100000),
@@ -56,7 +57,7 @@ final class HoldemModule implements GameModule
                 'Betting' => 'Integer virtual chips, check/call/fold/raise-to/all-in. Short raises reopen only after a full cumulative raise.',
                 'Pots' => 'Separate side pots, uncalled returns, tied shares and clockwise odd chips left of the button.',
                 'Button' => 'Moving-button table: next funded seat each hand. Heads-up button posts small blind and acts first preflop.',
-                'End' => 'Stop at the hand limit or one funded seat. Most remaining chips wins; tied stacks share rank.',
+                'End' => 'Stop at the hand limit or one funded seat. Highest net chip gain wins; equal gains share rank.',
             ]
         );
     }
@@ -64,10 +65,14 @@ final class HoldemModule implements GameModule
     public function validateSetup(GameSetup $setup): void
     {
         $this->definition()->players->requireCount(count($setup->players));
-        $this->definition()->options->normalize($setup->options, false);
-        if ($setup->options['small-blind'] >= $setup->options['big-blind'] || $setup->options['stack'] < $setup->options['big-blind']) {
-            throw new InvalidArgumentException('Require small blind < big blind <= initial stack.');
+        if ($this->normalizeSetup($setup, false)->toArray() !== $setup->toArray()) {
+            throw new InvalidArgumentException('Holdem requires a normalized immutable starting allocation.');
         }
+    }
+
+    public function normalizeSetup(GameSetup $setup, bool $defaults): GameSetup
+    {
+        return (new HoldemSetup())->normalize($setup, $this->definition()->options, $defaults);
     }
 
     public function start(GameSetup $setup, GameServices $services): Game

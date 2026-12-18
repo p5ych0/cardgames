@@ -50,8 +50,7 @@ final readonly class BankingDeal
                 $record = $game->state['history'][$index - 1];
                 State::require($record['banker'] === $banker);
                 if ($game->setup->options['rotate-bank']) {
-                    $eligible = array_values(array_filter($ids, static fn (string $id): bool
-                        => $record['after'][Seats::wallet($id)] >= 2 * $game->setup->options['min-bet']));
+                    $eligible = (new BankCoverage($game->setup, false))->bankers($record['after']);
                     $banker = Seats::next($ids, $banker, $eligible);
                 }
             }

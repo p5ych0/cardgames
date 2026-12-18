@@ -15,15 +15,16 @@ use Random\Randomizer;
 
 final readonly class ShuffleCatalog
 {
+    private array $allowed;
     private const array STANDARD = [
         'uniform' => 'Uniform shuffle',
         'riffle' => 'Riffle shuffle (seven passes)',
         'overhand' => 'Overhand shuffle (seven passes)',
-        'hindu' => 'Hindu shuffle (seven passes)',
+        'hindu' => 'Hindu shuffle (35 passes, packets 1-12)',
     ];
 
     /** @param array<string, array{label: string, factory: Closure(int, RandomStream): ShuffleStrategy}> $custom */
-    public function __construct(private array $custom = [])
+    public function __construct(private array $custom = [], ?array $allowed = null)
     {
         foreach ($custom as $id => $definition) {
             if (!is_string($id) || isset(self::STANDARD[$id]) || !is_array($definition)) {
@@ -36,11 +37,20 @@ final readonly class ShuffleCatalog
             }
             Validate::text($definition['label']);
         }
+        $registered = [...array_keys(self::STANDARD), ...array_keys($custom)];
+        $allowed ??= $registered;
+        Validate::ids($allowed);
+        if ($allowed === [] || array_diff($allowed, $registered) !== []) {
+            throw new InvalidArgumentException('A table needs a nonempty list of registered allowed shufflers.');
+        }
+        $this->allowed = $allowed;
     }
 
     public function choices(): array
     {
-        return [...self::STANDARD, ...array_map(static fn (array $option): string => $option['label'], $this->custom)];
+        $registered = [...self::STANDARD, ...array_map(static fn (array $option): string => $option['label'], $this->custom)];
+
+        return array_intersect_key($registered, array_flip($this->allowed));
     }
 
     public function require(string $id): void
@@ -64,7 +74,7 @@ final readonly class ShuffleCatalog
         return match ($id) {
             'riffle' => new Riffle($randomizer, 7),
             'overhand' => new Overhand($randomizer, 7),
-            'hindu' => new Hindu($randomizer, 7),
+            'hindu' => new Hindu($randomizer, passes: 35, minPacketSize: 1, maxPacketSize: 12),
             default => new StreamShuffle($random),
         };
     }

@@ -21,7 +21,7 @@ final readonly class BankingPlay
         if ($next) {
             ++$state['hand'];
             if (!$state['blackjack'] && $game->setup->options['rotate-bank']) {
-                $eligible = array_values(array_filter($ids, static fn (string $id): bool => $state['chips'][Seats::wallet($id)] >= 2 * $game->setup->options['min-bet']));
+                $eligible = (new BankCoverage($game->setup, false))->bankers($state['chips']);
                 $state['banker'] = Seats::next($ids, $state['banker'], $eligible);
             }
         }

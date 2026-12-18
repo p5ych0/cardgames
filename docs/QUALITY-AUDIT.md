@@ -35,17 +35,20 @@ CI publishes the per-class HTML and Clover reports for inspection.
 
 ## Measured result
 
-The Docker Compose/PCOV gate passed with 642 tests and 6853 assertions, no
-failures, errors or skipped tests, and 167 PHP files with zero checker violations.
-Executable line coverage is 98.79% (3509/3552). All 86 classes containing
-executable code were exercised; 83 have at least 95% line coverage. New module
-registration, shoe lifecycle and dealer-whist classes have full executable line
-coverage. The three classes below 95% are `DurakPlay` (93.27%), `JsonSessionStore` (85.39%), `PrivateLock` (73.68%).
+The final Docker Compose gates passed with 826 tests and 7479 assertions,
+no failures, errors or skipped tests, and 292 PHP files with zero rule violations.
+Executable line coverage is 95.63% (4792/5011), rounded from Clover.
+The HTML report is `../coverage/run-4sGBlMOh/html/index.html`.
 
-Remaining uncovered lines include defensive game guards, filesystem failure/race
-paths, a private cloning guard and the 32-bit-platform rejection. Normal execution
-and malformed-input tests do not simulate every disk/locking failure. PCOV does
-not measure branch coverage; these are explicit remaining verification limits.
+New cases cover audit defects, long-match persistence, typed table funding,
+individual Holdem stacks, malformed saved allocations, private projections,
+negative bank coverage, rollback and request-owned validation caches. The separate
+PostgreSQL integration verifies real process races and live Swoole ownership.
+See [the consolidated results](LOBBY-PLAYER-VERIFICATION.md).
+
+Uncovered lines remain visible in the per-file HTML report. PCOV measures lines,
+not branch coverage or proof of every game convention, filesystem failure or
+deployed Octane configuration.
 
 ## Explicit profile boundaries
 
@@ -72,7 +75,7 @@ explicit imports; strict comparisons; no mutable static/global state; at most 30
 at most 40 source lines per function, method or closure, including tests. The
 function span includes its declaration and closing line. Mutation fixtures test
 the exact 40/41 boundary as well as file size, type, import and comparison errors.
-The measured largest PHP file is 258 lines; the largest function is 40 lines.
+The measured largest PHP file is 266 lines; every function remains within 40 lines.
 The checker rejected all 20 mutation fixtures. The 40-line limit is a project policy, not a requirement of PSR-12.
 
 Long methods were divided into named operations for dealing, views/actions,

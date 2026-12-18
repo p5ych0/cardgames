@@ -16,88 +16,42 @@ final readonly class HoldemPlay
     public function deal(): void
     {
         $game = $this->game;
-        $state = &$game->state;
-        $ids = Seats::ids($game->setup);
-        $chips = new ChipLedger($state['chips']);
-        $state['phase'] = 'betting';
-        $small = count($state['active']) === 2 ? $state['button'] : Seats::next($ids, $state['button'], $state['active']);
-        $big = Seats::next($ids, $small, $state['active']);
-        foreach ($state['active'] as $id) {
-            $amount = min($game->setup->options['ante'], $chips->balance(Seats::wallet($id)));
-            $chips->transfer(Seats::wallet($id), 'pot', $amount);
-            $state['contributions'][$id] += $amount;
-        }
-        foreach ([$small => 'small-blind', $big => 'big-blind'] as $id => $option) {
-            Betting::commit($state['round'], $state['contributions'], $chips, $id, min($game->setup->options[$option], $chips->balance(Seats::wallet($id))));
-        }
-        $order = array_values(array_intersect(Seats::after($ids, $state['button']), $state['active']));
+        $order = array_values(array_intersect(Seats::after(Seats::ids($game->setup), $game->state['button']), $game->state['active']));
         for ($round = 0; $round < 2; ++$round) {
             foreach ($order as $id) {
                 $game->table->draw(Seats::hand($id));
             }
         }
-        $state['chips'] = $chips->snapshot();
-        $this->advance($big);
+        $this->applyRound(new BettingRound($game->state['before'], $game->state['button'], $game->setup->options));
     }
 
     public function action(string $actor, string $action, array $arguments): void
     {
         $game = $this->game;
-        $state = &$game->state;
-        $chips = new ChipLedger($state['chips']);
-        if ($action === 'fold') {
-            $state['folded'][] = $actor;
-        } elseif ($action === 'raise' || ($action === 'all-in' && $state['round']['street'][$actor] + $chips->balance(Seats::wallet($actor)) > $state['round']['to_call'])) {
-            $total = $action === 'all-in' ? $state['round']['street'][$actor] + $chips->balance(Seats::wallet($actor)) : $arguments['total'];
-            Betting::raise($state['round'], $state['contributions'], $chips, $actor, $total);
-        } else {
-            Betting::call($state['round'], $state['contributions'], $chips, $actor);
+        $round = HoldemTrace::replay($game);
+        $round->act($actor, $action, $arguments['total'] ?? 0);
+        $game->state['actions'][] = ['street' => $game->state['street'], 'actor' => $actor, 'action' => $action, 'total' => $arguments['total'] ?? 0];
+        $this->applyRound($round);
+    }
+
+    private function applyRound(BettingRound $round): void
+    {
+        $game = $this->game;
+        $game->state = [...$game->state, ...$round->snapshot(), 'phase' => 'betting'];
+        $size = ['preflop' => 0, 'flop' => 3, 'turn' => 4, 'river' => 5][$game->state['street']];
+        while (count($game->table->ids('board')) < $size) {
+            $game->table->burn();
+            $game->table->draw('board', $game->table->ids('board') === [] ? 3 : 1);
         }
-        $state['chips'] = $chips->snapshot();
-        $this->advance($actor);
+        if ($round->terminal()) {
+            $this->settle();
+        }
     }
 
     public function live(): array
     {
         $game = $this->game;
         return array_values(array_diff($game->state['active'], $game->state['folded']));
-    }
-
-    private function advance(string $after): void
-    {
-        $game = $this->game;
-        $state = &$game->state;
-        $ids = Seats::ids($game->setup);
-        $chips = new ChipLedger($state['chips']);
-        $live = $this->live();
-        if (count($live) === 1) {
-            $this->settle();
-
-            return;
-        }
-        while (true) {
-            $capable = array_values(array_filter($live, static fn (string $id): bool => $chips->balance(Seats::wallet($id)) > 0));
-            if (count($capable) <= 1) {
-                $state['round']['to_call'] = max(array_intersect_key($state['round']['street'], array_flip($live)));
-            }
-            $pending = Betting::pending($state['round'], $chips, $live);
-            if ($pending !== []) {
-                $state['actor'] = Seats::next($ids, $after, $pending);
-
-                return;
-            }
-            if ($state['street'] === 'river') {
-                $this->settle();
-
-                return;
-            }
-            $next = ['preflop' => 'flop', 'flop' => 'turn', 'turn' => 'river'][$state['street']];
-            $game->table->deck->burn();
-            $game->table->draw('board', $next === 'flop' ? 3 : 1);
-            $state['street'] = $next;
-            $state['round'] = Betting::initial($ids, $game->setup->options['big-blind'], false);
-            $after = $state['button'];
-        }
     }
 
     private function settle(): void

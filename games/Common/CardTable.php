@@ -8,16 +8,18 @@ use DomainException;
 use P5ych0\CardDeck\Cards\Card;
 use P5ych0\CardDeck\Deck;
 use P5ych0\CardDeck\Shufflers\ShuffleStrategy;
+use P5ych0\CardGames\Components\DealingPack;
 use P5ych0\CardGames\Runtime\RandomStream;
 use P5ych0\CardGames\Runtime\StreamShuffle;
 use P5ych0\CardGames\Support\Validate;
 
 /** Physical ownership stays in CardDeck; model zones partition its in-play pile. */
-final class CardTable
+final class CardTable implements DealingPack
 {
     private array $catalog;
+    private bool $mutating = false;
 
-    private function __construct(public readonly Deck $deck, private array $zones)
+    private function __construct(private Deck $deck, private array $zones)
     {
         $this->catalog = $deck->snapshot()['cards'];
     }
@@ -62,14 +64,88 @@ final class CardTable
 
     public function reset(RandomStream|ShuffleStrategy $random): void
     {
-        $this->collect();
-        $this->deck->shuffle($random instanceof RandomStream ? new StreamShuffle($random) : $random);
+        $this->shuffleCandidate($random instanceof RandomStream ? new StreamShuffle($random) : $random, true);
     }
 
     public function collect(): void
     {
-        $this->deck->restoreInitial();
-        $this->zones = array_fill_keys(array_keys($this->zones), []);
+        $this->requireIdle();
+        $candidate = Deck::restore($this->deck->snapshot());
+        $candidate->restoreInitial();
+        $this->replace($candidate, array_fill_keys(array_keys($this->zones), []));
+    }
+
+    private function replace(Deck $candidate, array $zones): void
+    {
+        $catalog = $candidate->snapshot()['cards'];
+        $this->deck = $candidate;
+        $this->zones = $zones;
+        $this->catalog = $catalog;
+    }
+
+    public function shuffle(ShuffleStrategy $strategy): void
+    {
+        $this->shuffleCandidate($strategy, false);
+    }
+
+    private function shuffleCandidate(ShuffleStrategy $strategy, bool $collect): void
+    {
+        $this->requireIdle();
+        $this->mutating = true;
+        try {
+            $candidate = Deck::restore($this->deck->snapshot());
+            if ($collect) {
+                $candidate->restoreInitial();
+            }
+            $candidate->shuffle($strategy);
+            $this->replace($candidate, $collect ? array_fill_keys(array_keys($this->zones), []) : $this->zones);
+        } finally {
+            $this->mutating = false;
+        }
+    }
+
+    private function requireIdle(): void
+    {
+        if ($this->mutating) {
+            throw new DomainException('A card-table mutation is already in progress.');
+        }
+    }
+
+    public function cutAt(int $count): void
+    {
+        $this->requireIdle();
+        $this->deck->cutAt($count);
+    }
+
+    public function burn(): void
+    {
+        $this->requireIdle();
+        $this->deck->burn();
+    }
+
+    public function stockIds(): array
+    {
+        return array_column($this->deck->stock(), 'id');
+    }
+
+    public function discardedIds(): array
+    {
+        return array_column($this->deck->discarded(), 'id');
+    }
+
+    public function inPlayCount(): int
+    {
+        return count($this->deck->inPlay());
+    }
+
+    public function remaining(): int
+    {
+        return count($this->deck);
+    }
+
+    public function isEmpty(): bool
+    {
+        return $this->deck->isEmpty();
     }
 
     public function ids(string $zone): array
@@ -89,6 +165,7 @@ final class CardTable
 
     public function draw(string $zone, int $count = 1): void
     {
+        $this->requireIdle();
         $this->ids($zone);
         foreach ($this->deck->drawMany($count) as $card) {
             $this->zones[$zone][] = $card->id;
@@ -97,6 +174,7 @@ final class CardTable
 
     public function move(int $id, string $from, string $to): void
     {
+        $this->requireIdle();
         $index = array_search($id, $this->ids($from), true);
         $this->ids($to);
         if ($index === false || $from === $to) {
@@ -108,6 +186,7 @@ final class CardTable
 
     public function moveAll(string $from, string $to): void
     {
+        $this->requireIdle();
         foreach ($this->ids($from) as $id) {
             $this->move($id, $from, $to);
         }
@@ -115,6 +194,7 @@ final class CardTable
 
     public function discard(string $zone): void
     {
+        $this->requireIdle();
         $cards = $this->deck->inPlay();
         $this->deck->discard(...array_map(static fn (int $id): mixed => $cards[$id], $this->ids($zone)));
         $this->zones[$zone] = [];

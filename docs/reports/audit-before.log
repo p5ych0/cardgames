@@ -1,0 +1,33 @@
+PHPUnit 13.5.4 by Sebastian Bergmann and contributors.
+
+Runtime:       PHP 8.5.11
+Configuration: /tmp/work/phpunit.xml
+
+FFFFFF.......                                                     13 / 13 (100%)
+
+Time: 00:00.149, Memory: 12.00 MB
+
+There were 6 failures:
+
+1) P5ych0\CardGames\Tests\Games\TableAuditTest::testFoldedMoneyDoesNotCreateExtraOddChipsInASingleTiedPot
+Failed asserting that 13 is identical to 12.
+
+/tmp/work/tests/Games/TableAuditTest.php:34
+
+2) P5ych0\CardGames\Tests\Games\TableAuditTest::testHoldemRejectsPriceBelowBothPostedBlinds
+Failed asserting that exception of type "InvalidArgumentException" is thrown.
+
+3) P5ych0\CardGames\Tests\Games\TableAuditTest::testClosedDefenceStaysHiddenUntilModeSelection
+Failed asserting that exception of type "InvalidArgumentException" is thrown.
+
+4) P5ych0\CardGames\Tests\Games\TableAuditTest::testHistoricalCutMustMatchDealerLog
+Failed asserting that exception of type "InvalidArgumentException" is thrown.
+
+5) P5ych0\CardGames\Tests\Games\TableAuditTest::testDurakMustKeepTheExposedTrumpAtTheBottomWhileStockExists
+Failed asserting that exception of type "InvalidArgumentException" is thrown.
+
+6) P5ych0\CardGames\Tests\Games\TableAuditTest::testDoubleCannotMaskAnInitialWagerBelowTheMinimum
+Failed asserting that exception of type "InvalidArgumentException" is thrown.
+
+FAILURES!
+Tests: 13, Assertions: 24, Failures: 6.

@@ -58,6 +58,14 @@ final class GameRegistry
         return array_key_first($this->modules);
     }
 
+    /** Normalize and validate a proposed roster without starting a game or consuming randomness. */
+    public function validateSetup(string $id, GameSetup $setup): GameSetup
+    {
+        $this->definition($id);
+
+        return $this->validatedSetup($this->modules[$id]->create(), $setup, true);
+    }
+
     public function start(string $id, ?GameSetup $setup = null): Session
     {
         $definition = $this->definition($id);
@@ -104,7 +112,8 @@ final class GameRegistry
     {
         $definition = $this->definition($module->definition()->identity->id);
         $definition->players->requireCount(count($setup->players));
-        $normalized = new GameSetup($setup->players, $definition->options->normalize($setup->options, $defaults));
+        $normalized = $module instanceof SetupNormalizer ? $module->normalizeSetup($setup, $defaults)
+            : $setup->normalizeOptions($definition->options, $defaults);
         $module->validateSetup($normalized);
 
         return $normalized;

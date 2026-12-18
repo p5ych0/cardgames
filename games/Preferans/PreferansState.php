@@ -69,13 +69,21 @@ final class PreferansState
         foreach (array_diff($slots, PreferansSeats::bidders($ids, $state['dealer'])) as $id) {
             State::require($state['whists'][$id] === '' || (count($ids) === 4 && $state['dealer_offer'] !== ''));
         }
-        State::require($game->table->deck->discarded() === []);
+        State::require($game->table->discardedIds() === []);
     }
 
     private static function history(PreferansGame $game, array $ids, bool $boundary): array
     {
         $state = $game->state;
         State::require(array_is_list($state['history']) && count($state['history']) === $state['hand'] - (int) !$boundary);
+        $input = [$ids, $game->setup->options, $state['leningrad'], $state['history']];
+
+        return $game->services->validation->remember('preferans-history', $input, static fn (): array => self::replayHistory($game, $ids));
+    }
+
+    private static function replayHistory(PreferansGame $game, array $ids): array
+    {
+        $state = $game->state;
         $ledger = PreferansScore::initial($ids);
         $prior = $ledger;
         foreach ($state['history'] as $index => $record) {
@@ -93,7 +101,7 @@ final class PreferansState
     private static function round(PreferansGame $game, array $ids, bool $boundary): void
     {
         $state = $game->state;
-        State::require($game->table->deck->isEmpty());
+        State::require($game->table->isEmpty());
         State::integer($state['cut'], 4, 28);
         $auction = (new PreferansPlay($game))->auction();
         if ($state['phase'] === 'auction') {
@@ -152,7 +160,7 @@ final class PreferansState
     private static function defence(PreferansGame $game, array $ids): void
     {
         $state = $game->state;
-        State::require($state['log'] === [] && $state['trick'] === [] && Contracts::level($state['contract']) >= 6);
+        State::require(!$state['open'] && $state['log'] === [] && $state['trick'] === [] && Contracts::level($state['contract']) >= 6);
         $defenders = (new PreferansPlay($game))->defenders();
         if (in_array($state['phase'], ['dealer-offer', 'dealer-decision'], true)) {
             return;
@@ -203,7 +211,7 @@ final class PreferansState
     private static function pending(PreferansGame $game, array $ids): void
     {
         $state = $game->state;
-        State::require(count($game->table->deck) === 32 && $game->table->deck->inPlay() === []);
+        State::require($game->table->remaining() === 32 && $game->table->inPlayCount() === 0);
         State::require($state['turn'] === $state['first'] && !$state['open'] && !$state['ended_early']);
         foreach (['deal_order', 'bids', 'trick', 'log', 'kitty', 'votes'] as $key) {
             State::require($state[$key] === []);

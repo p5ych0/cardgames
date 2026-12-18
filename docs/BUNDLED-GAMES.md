@@ -273,6 +273,14 @@ Both use `stack=1000`, `hands=10`, `min-bet=1` and `max-bet=100`. Stakes are who
 chips; half-chip payouts are exact. Each wager reserves its maximum bank
 liability before any cards are exposed. The finite bank can limit later wagers,
 splits, doubles and insurance. Sit-outs and seats unable to stake are skipped.
+`bank-policy=first_come` preserves first-come allocation. The optional
+`reserve_minimum_for_pending_seats` policy protects each later funded seat's
+minimum wager before accepting the current stake. Blackjack requires at least
+three half-chip units per minimum whole-chip wager and funded seat; Ochko needs
+two. Sitting out releases unused protection. Splits, doubles and insurance still
+need their own available coverage. Each new round rechecks the exact bank balance;
+Ochko rotation skips bankers unable to cover the funded roster.
+
 The human banker in Ochko chooses a shuffle; Blackjack uses its configured
 `shuffle` (default `uniform`). Both default to `cut=true`, permitting 1 through
 pack/shoe size minus one cards. Ochko offers the cut to the previous seat;
