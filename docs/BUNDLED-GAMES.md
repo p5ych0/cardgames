@@ -28,7 +28,7 @@ bash scripts/play.sh list
 bash scripts/play.sh info durak-transfer
 bash scripts/play.sh new duel --game=durak-transfer --players=2 --hands=3 --transfer-first=false
 bash scripts/play.sh show duel
-bash scripts/play.sh play duel --as=p1
+bash scripts/play.sh play duel --as=p2
 ```
 
 Choose the seat shown by `To act`; it is not always `p1`. A player's interactive
@@ -39,6 +39,9 @@ participant's ID. `q` detaches without changing the game. At a hand boundary use
 Card inputs use the IDs printed in the prompt, such as `c0`, not face names.
 `+` means ten in CardDeck's face codes. Multiple-card inputs are comma separated.
 For scripted actions, always supply the revision from the latest view.
+
+See [dealers, saved shuffle choices and cut policies](DEALING.md) for the
+pre-deal steps shared by these profiles. They are part of each saved session.
 
 ## Throw-in and transfer Durak
 
@@ -61,6 +64,8 @@ seats leave after stock exhaustion. A simultaneous empty finish is a draw.
 
 | Option | Default | Modification |
 | --- | --- | --- |
+| `cut` | `false` | Optional ordinary cut by the previous seat; not the traditional cutting trap |
+| `dealer-order` | `loser` | Previous loser deals; clockwise after a draw. `clockwise` rotates every hand |
 | `pack` | `36` | `36` or `52` |
 | `hands` | `1` | 1-50; match scores accumulate losses |
 | `attack-limit` | `6` | 1-6 attacks per bout |
@@ -68,7 +73,8 @@ seats leave after stock exhaustion. A simultaneous empty finish is a draw.
 | `throwers` | `all` | `all` or defender `neighbours` |
 | `transfer-first` | `true` | Permit first-bout transfers in the transfer profile |
 
-Subsequent hands start left of the previous loser; after a draw the lowest-trump
+The initial dealer is the last configured seat. Each dealer chooses their saved
+shuffle before dealing clockwise from their left. Subsequent hands start left of the previous loser; after a draw the lowest-trump
 rule is used again. Trump exchange and partnerships are not enabled.
 
 ## Sochi and Leningrad Preferans
@@ -77,20 +83,22 @@ These support two, three or four participants, with three as the default, based 
 [Preferans Codex, sections 3-4](https://game-wiki.guru/published/igryi/preferansa-kodeks.html)
 and the general [Gambler rules](https://www.gambler.ru/Preferans_rules).
 The last seat deals first; the deal moves clockwise to the next real participant
-after every hand, including all-pass and unopposed hands. Before any cards are
-dealt, the dealer's previous seat (right-hand neighbour) must `cut` 4-28 cards
+after every hand, including all-pass and unopposed hands. The dealer first
+chooses `shuffle --type=ID` or confirms their saved choice with `keep-shuffle`.
+Before any cards are dealt, the dealer's previous seat (right-hand neighbour) must `cut` 4-28 cards
 from the top to the bottom. The dealer then performs `deal`: five clockwise
 circuits of two-card packets, with a two-card kitty after the first circuit.
 No one can see a card or start bidding before these actions complete. Cutting
-does not reshuffle the cards. Both phases can be saved and resumed.
+does not reshuffle the cards. Choice, cut and deal phases can all be saved and resumed.
 
 ```bash
 bash scripts/play.sh new four --game=preferans-sochi --players=4 --pool=20
-bash scripts/play.sh act four cut --as=p3 --revision=0 --count=16
-bash scripts/play.sh act four deal --as=p4 --revision=1
+bash scripts/play.sh act four shuffle --as=p4 --revision=0 --type=uniform
+bash scripts/play.sh act four cut --as=p3 --revision=1 --count=16
+bash scripts/play.sh act four deal --as=p4 --revision=2
 bash scripts/play.sh play four --as=p1
 bash scripts/play.sh new two --game=preferans-leningrad --players=2 --pool=20
-bash scripts/play.sh play two --as=p1
+bash scripts/play.sh play two --as=p2
 ```
 
 Auction order
@@ -203,7 +211,13 @@ left of the button. All remaining hands are exposed at showdown; a fold win
 does not expose hole cards. All-in runouts finish automatically when nobody has
 a betting decision left. No wagering into a dry side pot is offered.
 
-Options are `stack` (1000), `small-blind` (5), `big-blind` (10), individual `ante`
+The `dealer` option defaults to `players`: the button seat chooses the shuffle
+and deals. With `dealer=house`, a persistent automatic dealer uses `shuffle`
+(default `uniform`); the button still rotates for betting. `cut=true` defaults
+to the previous funded seat, with 4-48 cards permitted. `cut=false` explicitly
+disables this table procedure.
+
+Other options are `stack` (1000), `small-blind` (5), `big-blind` (10), individual `ante`
 (0) and maximum `hands` (10). Blinds stay fixed. There are no rebuys, rake, cash
 withdrawals or tournament payouts. Stop at the hand limit or one funded seat;
 final stacks define tied rankings. Hole cards, remaining stock and burns stay
@@ -251,8 +265,12 @@ Both use `stack=1000`, `hands=10`, `min-bet=1` and `max-bet=100`. Stakes are who
 chips; half-chip payouts are exact. Each wager reserves its maximum bank
 liability before any cards are exposed. The finite bank can limit later wagers,
 splits, doubles and insurance. Sit-outs and seats unable to stake are skipped.
-Every round reshuffles the same physical cards; continuous casino-shoe
-penetration and cut-card procedures are not implemented. Setup rejects a shoe
+The human banker in Ochko chooses a shuffle; Blackjack uses its configured
+`shuffle` (default `uniform`). Both default to `cut=true`, permitting 1 through
+pack/shoe size minus one cards. Ochko offers the cut to the previous seat;
+Blackjack rotates the offer across participants each round. `cut=false` skips
+that step. Every round reshuffles the same physical cards; continuous casino-shoe
+penetration and an in-shoe cut-card marker are not implemented. Setup rejects a shoe
 too small for the table and split limit, rather than running out mid-round.
 
 Blackjack player hands are public; the bank's hole card remains hidden until

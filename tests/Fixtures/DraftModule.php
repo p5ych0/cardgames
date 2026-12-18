@@ -21,13 +21,16 @@ final class DraftModule implements GameModule
 {
     public function definition(): GameDefinition
     {
-        return new GameDefinition(new ModelIdentity('draft', 'cooperative-hidden-selection', '1', 1, 'garden-v1'),
-            'Garden draft', new PlayerLimits(2, 4, 2, [2, 4]),
+        return new GameDefinition(
+            new ModelIdentity('draft', 'cooperative-hidden-selection', '1', 1, 'garden-v1'),
+            'Garden draft',
+            new PlayerLimits(2, 4, 2, [2, 4]),
             new InputSchema(new Field('packs', 'Combined three-card packs', InputType::Integer, default: 2, minimum: 1, maximum: 4)),
             ['Deal' => 'First seat receives two cards, others one. Own faces are hidden, other hands are visible.',
                 'Flow' => 'Commit independently, reveal together, then choose a new shuffle strategy for round two.',
                 'Supply' => 'First seat can transfer a wild card from the reserve and add an event during play.'],
-            ['actor-selection', 'interactive-input']);
+            ['actor-selection', 'interactive-input']
+        );
     }
 
     public function validateSetup(GameSetup $setup): void

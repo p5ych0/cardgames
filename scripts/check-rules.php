@@ -49,7 +49,10 @@ PHP;
 $valid .= "\n";
 $withoutImport = str_replace("use RuntimeException;\n", '', $valid);
 $padded = $valid . str_repeat("// Padding for the file-size boundary.\n", 300 - substr_count($valid, "\n"));
+$method = $header . "namespace Fixture;\nfunction boundary(): void\n{\n"
+    . str_repeat("    // Method-size boundary.\n", 37) . "}\n";
 $fixtures = [
+    '41-line method' => [str_replace("}\n", "    // One line too many.\n}\n", $method), 'Function or method exceeds 40 lines'],
     'inline FQN' => [
         str_replace('new RuntimeException', 'new \\RuntimeException', $withoutImport),
         'instead of using it inline',
@@ -86,6 +89,8 @@ copy(__DIR__ . '/rules.php', $directory . '/scripts/rules.php');
 symlink(dirname(__DIR__) . '/vendor', $directory . '/vendor');
 $fixture = $directory . '/src/Fixture.php';
 try {
+    file_put_contents($fixture, $method);
+    runRules($directory, 0, '0 violations.');
     file_put_contents($fixture, $padded);
     runRules($directory, 0, '0 violations.');
     foreach ($fixtures as $label => [$code, $message]) {

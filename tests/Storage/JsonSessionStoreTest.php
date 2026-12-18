@@ -26,10 +26,14 @@ final class JsonSessionStoreTest extends FilesystemTestCase
         $this->store->create('practice-1', $session);
         $other = new JsonSessionStore($this->directory . '/', $this->registry);
         self::assertSame($session->snapshot(), $other->load('practice-1')->snapshot());
-        $updated = $other->update('practice-1', static function (Session $current): void { $current->act(new GameCommand('p1', 'deal', $current->revision())); });
+        $updated = $other->update('practice-1', static function (Session $current): void {
+            $current->act(new GameCommand('p1', 'deal', $current->revision()));
+        });
         self::assertSame($updated->snapshot(), $this->store->load('practice-1')->snapshot());
-        self::assertSame($session->snapshot()['state']['deal']['deck']['physical_ids'],
-            $updated->snapshot()['state']['deal']['deck']['physical_ids']);
+        self::assertSame(
+            $session->snapshot()['state']['deal']['deck']['physical_ids'],
+            $updated->snapshot()['state']['deal']['deck']['physical_ids']
+        );
         self::assertSame(0700, fileperms($this->directory) & 0777);
         self::assertSame(0600, fileperms($this->directory . '/practice-1.json') & 0777);
         self::assertSame(0600, fileperms($this->directory . '/.practice-1.lock') & 0777);
@@ -41,7 +45,9 @@ final class JsonSessionStoreTest extends FilesystemTestCase
         $registry = new GameRegistry([new CounterModule()]);
         $store = new JsonSessionStore($this->directory, $registry);
         $store->create('counter', $registry->start('counter', GameSetup::numbered(1, ['initial' => 9])));
-        $store->update('counter', static function (Session $session): void { $session->act(new GameCommand('p1', 'add', $session->revision())); });
+        $store->update('counter', static function (Session $session): void {
+            $session->act(new GameCommand('p1', 'add', $session->revision()));
+        });
         self::assertSame(['Value: 10'], $store->load('counter')->view(new Viewer())->lines);
     }
 
@@ -101,7 +107,9 @@ final class JsonSessionStoreTest extends FilesystemTestCase
         file_put_contents($path, $json);
         chmod($path, 0600);
         try {
-            $this->store->update('bad', static function (Session $session): void { $session->act(new GameCommand('p1', 'deal', $session->revision())); });
+            $this->store->update('bad', static function (Session $session): void {
+                $session->act(new GameCommand('p1', 'deal', $session->revision()));
+            });
             self::fail('Invalid file accepted.');
         } catch (InvalidArgumentException) {
             self::assertSame($json, file_get_contents($path));

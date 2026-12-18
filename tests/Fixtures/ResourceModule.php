@@ -20,8 +20,11 @@ final class ResourceModule implements GameModule
 {
     public function definition(): GameDefinition
     {
-        return new GameDefinition(new ModelIdentity('resources', 'cards-dice-chips', '1', 1, 'custom-spells'),
-            'Resource composition fixture', new PlayerLimits(1, 1, 1));
+        return new GameDefinition(
+            new ModelIdentity('resources', 'cards-dice-chips', '1', 1, 'custom-spells'),
+            'Resource composition fixture',
+            new PlayerLimits(1, 1, 1)
+        );
     }
 
     public function validateSetup(GameSetup $setup): void
@@ -32,8 +35,13 @@ final class ResourceModule implements GameModule
 
     public function start(GameSetup $setup, GameServices $services): Game
     {
-        return new ResourceGame($setup, $services, Deck::from([new Card('fire', 'Fire'), new Card('ice', 'Ice'), new Card('wind', 'Wind')]),
-            new ChipLedger(['energy' => 6, 'spent' => 0]), []);
+        return new ResourceGame(
+            $setup,
+            $services,
+            Deck::from([new Card('fire', 'Fire'), new Card('ice', 'Ice'), new Card('wind', 'Wind')]),
+            new ChipLedger(['energy' => 6, 'spent' => 0]),
+            []
+        );
     }
 
     public function restore(GameSetup $setup, array $state, GameServices $services): Game

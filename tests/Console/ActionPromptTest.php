@@ -24,9 +24,15 @@ final class ActionPromptTest extends TestCase
         ));
         $input = ['secret-invalid', '9', "2\n", '', "a,b\r\n", ''];
         $output = '';
-        $values = (new ActionPrompt())->collect($action,
-            static function () use (&$input): ?string { return array_shift($input); },
-            static function (string $text) use (&$output): void { $output .= $text; });
+        $values = (new ActionPrompt())->collect(
+            $action,
+            static function () use (&$input): ?string {
+                return array_shift($input);
+            },
+            static function (string $text) use (&$output): void {
+                $output .= $text;
+            }
+        );
         self::assertSame(['amount' => 2, 'ready' => true, 'cards' => ['a', 'b']], $values);
         self::assertStringContainsString('Invalid value for amount.', $output);
         self::assertStringContainsString('outside the allowed bounds', $output);
@@ -37,10 +43,18 @@ final class ActionPromptTest extends TestCase
     #[DataProvider('cancelInputs')]
     public function testCancellationOrEofDropsAllCollectedFields(array $input): void
     {
-        $action = new ActionDefinition('act', 'Act', new InputSchema(new Field('first', 'First', InputType::Text),
-            new Field('second', 'Second', InputType::Text)));
-        self::assertNull((new ActionPrompt())->collect($action,
-            static function () use (&$input): ?string { return array_shift($input); }, static function (string $text): void {}));
+        $action = new ActionDefinition('act', 'Act', new InputSchema(
+            new Field('first', 'First', InputType::Text),
+            new Field('second', 'Second', InputType::Text)
+        ));
+        self::assertNull((new ActionPrompt())->collect(
+            $action,
+            static function () use (&$input): ?string {
+                return array_shift($input);
+            },
+            static function (string $text): void {
+            }
+        ));
     }
 
     public static function cancelInputs(): array

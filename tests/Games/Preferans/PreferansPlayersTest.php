@@ -41,7 +41,7 @@ final class PreferansPlayersTest extends TestCase
             if ($s['phase'] === 'cut') {
                 $dealers[] = $s['dealer'];
             }
-            if ($players === 4 && !in_array($s['phase'], ['cut', 'deal', 'between'], true)) {
+            if ($players === 4 && !in_array($s['phase'], ['shuffle', 'cut', 'deal', 'between'], true)) {
                 self::assertSame([], $game->view(new Viewer($s['dealer']))->actions);
                 self::assertSame([], PreferansScenario::codes($game, 'hand-' . $s['dealer']));
             }

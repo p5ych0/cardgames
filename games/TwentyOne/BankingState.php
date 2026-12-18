@@ -7,6 +7,7 @@ namespace P5ych0\CardGames\Games\TwentyOne;
 use P5ych0\CardGames\Components\ChipLedger;
 use P5ych0\CardGames\Game\GameSetup;
 use P5ych0\CardGames\Games\Common\Seats;
+use P5ych0\CardGames\Games\Common\DealFlow;
 use P5ych0\CardGames\Games\Common\State;
 use P5ych0\CardGames\Support\Validate;
 
@@ -25,145 +26,147 @@ final class BankingState
             'order' => [], 'pending' => [], 'hands' => [], 'insurance' => [], 'history' => []];
     }
 
-    public static function validate(TwentyOneGame $g, bool $blackjack): void
+    public static function validate(TwentyOneGame $game, bool $blackjack): void
     {
-        $s = $g->state;
-        $ids = Seats::ids($g->setup);
-        $initial = self::initial($g->setup, $blackjack);
-        State::shape($s, $initial);
-        State::require($s['blackjack'] === $blackjack && in_array($s['phase'], ['betting', 'insurance', 'player', 'bank', 'between', 'finished'], true));
-        State::require($blackjack ? $s['banker'] === '' && $s['phase'] !== 'bank' : in_array($s['banker'], $ids, true));
-        State::require(in_array($s['actor'], $ids, true));
-        State::integer($s['hand'], 1, $g->setup->options['hands']);
-        State::integer($s['hand_index'], 0, ($g->setup->options['max-split-hands'] ?? 1) - 1);
-        $order = $blackjack ? $ids : array_values(array_filter(Seats::after($ids, $s['banker']), static fn (string $id): bool => $id !== $s['banker']));
-        State::require($s['order'] === $order);
-        State::subset($s['pending'], $order);
-        State::require($s['pending'] === array_values(array_intersect($order, $s['pending'])));
-        $chips = new ChipLedger($s['chips']);
-        Validate::keys($s['chips'], array_keys($initial['chips']));
+        $state = $game->state;
+        $initial = self::initial($game->setup, $blackjack);
+        State::shape($state, $initial);
+        self::positions($game, $initial);
+        $boundary = in_array($state['phase'], ['between', 'finished'], true);
+        $balances = self::history($game, $initial, $boundary);
+        $record = self::currentRecord($game);
+        BankingRecord::validate($game, $record, $state['phase'] !== 'betting' && !DealFlow::pending($game), $boundary);
+        self::zones($game, $record);
+        self::balances($game, $record, $balances, $boundary);
+        BankingDeal::validate($game);
+        self::actor($game, $record);
+    }
+
+    private static function positions(TwentyOneGame $game, array $initial): void
+    {
+        $state = $game->state;
+        $ids = Seats::ids($game->setup);
+        $blackjack = $initial['blackjack'];
+        State::require($state['blackjack'] === $blackjack && in_array($state['phase'], ['shuffle', 'cut', 'deal', 'betting', 'insurance', 'player', 'bank', 'between', 'finished'], true));
+        State::require($blackjack ? $state['banker'] === '' && $state['phase'] !== 'bank' : in_array($state['banker'], $ids, true));
+        State::require(in_array($state['actor'], $ids, true));
+        State::integer($state['hand'], 1, $game->setup->options['hands']);
+        State::integer($state['hand_index'], 0, ($game->setup->options['max-split-hands'] ?? 1) - 1);
+        $order = $blackjack ? $ids : array_values(array_filter(Seats::after($ids, $state['banker']), static fn (string $id): bool => $id !== $state['banker']));
+        State::require($state['order'] === $order);
+        State::subset($state['pending'], $order);
+        State::require($state['pending'] === array_values(array_intersect($order, $state['pending'])));
+        $chips = new ChipLedger($state['chips']);
+        Validate::keys($state['chips'], array_keys($initial['chips']));
         State::require($chips->total() === array_sum($initial['chips']));
-        $boundary = in_array($s['phase'], ['between', 'finished'], true);
-        State::require(array_is_list($s['history']) && count($s['history']) === $s['hand'] - (int) !$boundary);
+    }
+
+    private static function history(TwentyOneGame $game, array $initial, bool $boundary): array
+    {
+        $state = $game->state;
+        $blackjack = $state['blackjack'];
+        State::require(array_is_list($state['history']) && count($state['history']) === $state['hand'] - (int) !$boundary);
         $balances = $initial['chips'];
-        foreach ($s['history'] as $record) {
+        foreach ($state['history'] as $record) {
             State::require(is_array($record));
             State::shape($record, ['before' => [], 'banker' => '', 'dealer' => [], 'hands' => [], 'insurance' => [], 'after' => [], 'payouts' => []]);
             State::require($record['before'] === $balances);
-            self::record($g, $record, true, true);
-            $computed = BankingMoney::settlement($record, $blackjack, $g->setup->options);
+            BankingRecord::validate($game, $record, true, true);
+            $computed = BankingMoney::settlement($record, $blackjack, $game->setup->options);
             State::require($record['after'] === $computed['after'] && $record['payouts'] === $computed['payouts']);
             $balances = $computed['after'];
         }
-        $record = ['before' => $s['before'], 'banker' => $s['banker'], 'dealer' => $g->table->codes('dealer'), 'hands' => [], 'insurance' => $s['insurance']];
-        Validate::keys($s['hands'], $ids);
-        foreach ($s['hands'] as $id => $hands) {
+
+        return $balances;
+    }
+
+    private static function currentRecord(TwentyOneGame $game): array
+    {
+        $state = $game->state;
+        $ids = Seats::ids($game->setup);
+        $record = ['before' => $state['before'], 'banker' => $state['banker'], 'dealer' => $game->table->codes('dealer'), 'hands' => [], 'insurance' => $state['insurance']];
+        Validate::keys($state['hands'], $ids);
+        foreach ($state['hands'] as $id => $hands) {
             State::require(is_array($hands) && array_is_list($hands));
             $record['hands'][$id] = [];
             foreach ($hands as $hand) {
                 State::require(is_array($hand) && is_string($hand['zone'] ?? null));
-                $record['hands'][$id][] = [...$hand, 'cards' => $g->table->codes($hand['zone'])];
+                $record['hands'][$id][] = [...$hand, 'cards' => $game->table->codes($hand['zone'])];
             }
         }
-        self::record($g, $record, $s['phase'] !== 'betting', $boundary);
+
+        return $record;
+    }
+
+    private static function zones(TwentyOneGame $game, array $record): void
+    {
         $used = [];
         foreach ($record['hands'] as $hands) {
             foreach ($hands as $hand) {
                 $used[] = $hand['zone'];
             }
         }
-        foreach ($g->table->snapshot()['zones'] as $zone => $cards) {
+        foreach ($game->table->snapshot()['zones'] as $zone => $cards) {
             State::require($zone === 'dealer' || in_array($zone, $used, true) || $cards === []);
         }
-        State::require($g->table->deck->discarded() === []);
+        State::require($game->table->deck->discarded() === []);
+    }
+
+    private static function balances(TwentyOneGame $game, array $record, array $balances, bool $boundary): void
+    {
+        $state = $game->state;
         if ($boundary) {
-            $last = $s['history'][array_key_last($s['history'])];
-            State::require($record === array_diff_key($last, ['after' => true, 'payouts' => true]) && $s['chips'] === $balances);
-            State::require(($s['phase'] === 'finished') === ($s['hand'] === $g->setup->options['hands'] || !BankingMoney::canContinue($g)));
+            $last = $state['history'][array_key_last($state['history'])];
+            State::require($record === array_diff_key($last, ['after' => true, 'payouts' => true]) && $state['chips'] === $balances);
+            State::require(($state['phase'] === 'finished') === ($state['hand'] === $game->setup->options['hands'] || !BankingMoney::canContinue($game)));
         } else {
-            State::require($s['before'] === $balances);
+            State::require($state['before'] === $balances);
             $reserved = new ChipLedger($balances);
-            foreach ($s['hands'] as $id => $hands) {
+            foreach ($state['hands'] as $id => $hands) {
                 foreach ($hands as $hand) {
                     $reserved->transfer(Seats::wallet($id), 'escrow', $hand['bet']);
-                    $reserved->transfer(BankingMoney::bank($g), 'escrow', $hand['cover']);
+                    $reserved->transfer(BankingMoney::bank($game), 'escrow', $hand['cover']);
                 }
             }
-            foreach ($s['insurance'] as $id => $insurance) {
+            foreach ($state['insurance'] as $id => $insurance) {
                 $reserved->transfer(Seats::wallet($id), 'escrow', $insurance['bet']);
-                $reserved->transfer(BankingMoney::bank($g), 'escrow', 2 * $insurance['bet']);
+                $reserved->transfer(BankingMoney::bank($game), 'escrow', 2 * $insurance['bet']);
             }
-            State::require($reserved->snapshot() === $s['chips']);
+            State::require($reserved->snapshot() === $state['chips']);
         }
-        if (in_array($s['phase'], ['betting', 'insurance'], true)) {
-            State::require($s['pending'] !== [] && $s['actor'] === $s['pending'][0]);
-            if ($s['phase'] === 'insurance') {
-                State::require($blackjack && $g->setup->options['insurance'] && substr($record['dealer'][0], 1) === 'A');
+    }
+
+    private static function actor(TwentyOneGame $game, array $record): void
+    {
+        $state = $game->state;
+        $blackjack = $state['blackjack'];
+        $order = $state['order'];
+        if (in_array($state['phase'], ['betting', 'insurance'], true)) {
+            State::require($state['pending'] !== [] && $state['actor'] === $state['pending'][0]);
+            if ($state['phase'] === 'insurance') {
+                State::require($blackjack && $game->setup->options['insurance'] && substr($record['dealer'][0], 1) === 'A');
             } else {
-                foreach ($s['pending'] as $id) {
-                    State::require($s['hands'][$id] === []);
+                foreach ($state['pending'] as $id) {
+                    State::require($state['hands'][$id] === []);
                 }
             }
-        } elseif ($s['phase'] === 'player') {
+        } elseif ($state['phase'] === 'player') {
             $ready = [];
             foreach ($order as $id) {
-                foreach ($s['hands'][$id] as $index => $hand) {
+                foreach ($state['hands'][$id] as $index => $hand) {
                     if ($hand['status'] === 'ready') {
                         $ready[] = [$id, $index];
                     }
                 }
             }
-            State::require($s['pending'] === [] && ($ready[0] ?? null) === [$s['actor'], $s['hand_index']]);
-        } elseif ($s['phase'] === 'bank') {
-            State::require($s['actor'] === $s['banker']);
-            foreach ($s['hands'] as $hands) {
+            State::require($state['pending'] === [] && ($ready[0] ?? null) === [$state['actor'], $state['hand_index']]);
+        } elseif ($state['phase'] === 'bank') {
+            State::require($state['actor'] === $state['banker']);
+            foreach ($state['hands'] as $hands) {
                 foreach ($hands as $hand) {
                     State::require($hand['status'] !== 'ready');
                 }
             }
         }
-    }
-
-    private static function record(TwentyOneGame $g, array $record, bool $dealt, bool $settled): void
-    {
-        $s = $g->state;
-        $ids = Seats::ids($g->setup);
-        State::require($s['blackjack'] ? $record['banker'] === '' : in_array($record['banker'], $ids, true));
-        Validate::keys($record['hands'], $ids);
-        $cards = $record['dealer'];
-        State::require(is_array($cards) && array_is_list($cards));
-        $occupied = [];
-        foreach ($record['hands'] as $id => $hands) {
-            State::require(is_array($hands) && array_is_list($hands) && count($hands) <= ($g->setup->options['max-split-hands'] ?? 1));
-            State::require($id !== $record['banker'] || $hands === []);
-            foreach ($hands as $hand) {
-                State::require(is_array($hand));
-                State::shape($hand, ['zone' => '', 'bet' => 0, 'cover' => 0, 'split' => false, 'aces' => false, 'doubled' => false, 'status' => '', 'cards' => []]);
-                $allowed = [];
-                for ($i = 0; $i < ($g->setup->options['max-split-hands'] ?? 1); ++$i) {
-                    $allowed[] = Seats::hand($id) . '-' . $i;
-                }
-                State::require(in_array($hand['zone'], $allowed, true) && !in_array($hand['zone'], $occupied, true));
-                $occupied[] = $hand['zone'];
-                State::integer($hand['bet'], 2 * $g->setup->options['min-bet'], 4 * $g->setup->options['max-bet']);
-                State::integer($hand['cover'], $hand['bet'], intdiv(3 * $hand['bet'], 2));
-                State::require($hand['bet'] % 2 === 0 && in_array($hand['status'], ['ready', 'stand', 'bust', 'surrender'], true));
-                State::require(!$hand['aces'] || $hand['split']);
-                State::require($s['blackjack'] || (!$hand['split'] && !$hand['aces'] && !$hand['doubled'] && $hand['status'] !== 'surrender'));
-                State::require(array_is_list($hand['cards']) && ($dealt ? count($hand['cards']) >= ($s['blackjack'] ? 2 : 1) : $hand['cards'] === []));
-                $cards = [...$cards, ...$hand['cards']];
-            }
-        }
-        $copies = $g->setup->options['decks'] ?? 1;
-        foreach ($cards as $card) {
-            State::require(is_string($card) && preg_match($s['blackjack'] ? '/\A[SHDC][2-9+JQKA]\z/' : '/\A[SHDC][6-9+JQKA]\z/', $card) === 1);
-        }
-        State::require($cards === [] || max(array_count_values($cards)) <= $copies);
-        foreach ($record['insurance'] as $id => $insurance) {
-            State::require($s['blackjack'] && $g->setup->options['insurance'] && is_array($insurance) && isset($record['hands'][$id][0]));
-            State::shape($insurance, ['bet' => 0]);
-            State::integer($insurance['bet'], 1, $g->setup->options['max-bet']);
-        }
-        BankingValidation::hands($record, $s['blackjack'], $g->setup->options, $dealt, $settled);
     }
 }

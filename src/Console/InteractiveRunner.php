@@ -7,6 +7,7 @@ namespace P5ych0\CardGames\Console;
 use DomainException;
 use InvalidArgumentException;
 use P5ych0\CardGames\Game\GameCommand;
+use P5ych0\CardGames\Game\GameView;
 use P5ych0\CardGames\Game\Session;
 use P5ych0\CardGames\Game\Viewer;
 use P5ych0\CardGames\Storage\SessionStore;
@@ -38,20 +39,11 @@ final class InteractiveRunner
 
                 return;
             }
-            $write('Action (number or name, q to detach): ');
-            $input = $read();
-            if ($input === null || in_array(trim($input), ['q', 'quit'], true)) {
-                $write("\nSession saved. Terminal detached; the game's pause policy is unchanged.\n");
-
+            $id = $this->chooseAction($view, $read, $write);
+            if ($id === null) {
                 return;
             }
-            $id = trim($input);
-            $ids = array_keys($view->actions);
-            if (preg_match('/\A[1-9][0-9]{0,3}\z/', $id) === 1) {
-                $id = $ids[(int) $id - 1] ?? '';
-            }
-            if (!isset($view->actions[$id])) {
-                $write("Unknown action. Choose an action from the menu.\n");
+            if ($id === '') {
                 continue;
             }
             $arguments = (new ActionPrompt())->collect($view->actions[$id], $read, $write);
@@ -70,4 +62,26 @@ final class InteractiveRunner
             }
         }
     }
+
+    private function chooseAction(GameView $view, callable $read, callable $write): ?string
+    {
+        $write('Action (number or name, q to detach): ');
+        $input = $read();
+        if ($input === null || in_array(trim($input), ['q', 'quit'], true)) {
+            $write("\nSession saved. Terminal detached; the game's pause policy is unchanged.\n");
+
+            return null;
+        }
+        $id = trim($input);
+        $ids = array_keys($view->actions);
+        if (preg_match('/\A[1-9][0-9]{0,3}\z/', $id) === 1) {
+            $id = $ids[(int) $id - 1] ?? '';
+        }
+        if (!isset($view->actions[$id])) {
+            $write("Unknown action. Choose an action from the menu.\n");
+            return '';
+        }
+        return $id;
+    }
+
 }

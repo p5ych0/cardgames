@@ -24,13 +24,14 @@ $registry = new GameRegistry([
     new PreferansModule(leningrad: true, shuffleFactory: $factory),
 ]);
 $session = $registry->start('preferans-sochi', GameSetup::numbered(4, ['hands' => 2]));
-$session->act(new GameCommand('p3', 'cut', 0, ['count' => 4]));
-$session->act(new GameCommand('p4', 'deal', 1));
+$session->act(new GameCommand('p4', 'shuffle', 0, ['type' => 'custom']));
+$session->act(new GameCommand('p3', 'cut', 1, ['count' => 4]));
+$session->act(new GameCommand('p4', 'deal', 2));
 ```
 
 The factory receives the one-based hand number and the candidate's random stream.
 It can return any `ShuffleStrategy`, including a different strategy on each hand.
-Preferans calls it once when preparing a hand, before the mandatory cut. Rendering,
+Preferans calls it once when the dealer selects `custom` (or confirms that saved choice), before the mandatory cut. Rendering,
 cutting, dealing and checkpoint restoration do not call it. A failing action may
 be retried, so the factory must derive its result from its arguments and immutable
 configuration. Do not advance an external queue or mutable deal counter. A random
@@ -42,6 +43,11 @@ session in another process. The checkpoint preserves the current stock, cut,
 deal, private zones, actions and random stream; configuration selects future
 shuffles. A registry with different factory configuration can change future hands.
 `JsonSessionStore` works with the test registry exactly as with the normal one.
+
+All bundled game modules accept a `ShuffleCatalog` containing named custom factories.
+See [dealer policies and registration](DEALING.md) for player and automatic dealers.
+The single `PreferansModule::shuffleFactory` convenience argument registers the
+`custom` choice; supplying both it and a catalog is rejected.
 
 ## Top-first order and physical IDs
 
@@ -77,7 +83,7 @@ The normal Docker Compose gate includes all of these tests:
 | `PreferansScriptTest::testExactCutDealMovesTenTricksAndSettlement` | Prescribed hands and discard, named card moves, ten known winners and exact Sochi/Leningrad totals for 2/3/4 players |
 | `PreferansScriptTest::testFourPlayerKittyCardsWinFirstTwoRaspasyTricksForDealer` | Both kitty aces win for the dealer; third-trick leadership and scoring |
 | `PreferansDealTest::testExactPacketPositionsAndDifferentNextShuffleSurviveFileCheckpoints` | Save between cut/deal, reopen with a fresh registry, exact packet positions, rotating roles, another shuffle and cut |
-| `PreferansDealTest::testFailingNextShufflerRollsBackCardsHistoryAndRandomness` | Rejected next hand leaves the whole session unchanged |
+| `PreferansDealTest::testFailingNextShufflerRollsBackCardsHistoryAndRandomness` | Rejected shuffle selection leaves the prepared hand, preferences, cards and random stream unchanged |
 | `PreferansCheckpointTest` | Invalid role/distribution/visibility changes rejected; different strategy classes per hand; no shuffle during restore/view |
 | `PreferansPlayersTest` | Complete rotating matches, dummy control/privacy, two-card all-pass tricks and unanimous settlement |
 

@@ -31,28 +31,7 @@ final class ScoringConformanceTest extends FilesystemTestCase
 
     public function testCustomRulesOwnTurnRoundCumulativeAndFinalScoringThroughTheHost(): void
     {
-        $this->store->create('scores', $this->registry->start('scoring'));
-        $session = $this->act('p2', 'claim', ['gain' => 2]);
-        self::assertSame(['Provisional' => [6, 2]], $this->components($session, 'p2', 'turn'));
-        self::assertSame(['Banked' => [0, 2]], $this->components($session, 'p2', 'match'));
-        $session = $this->act('p1', 'claim', ['gain' => 5]);
-        self::assertSame('round-review', $session->view(new Viewer())->phase);
-        self::assertSame(['Provisional' => [15, 2]], $this->components($session, 'p1', 'turn'));
-        self::assertNull($session->view(new Viewer())->result);
-
-        $session = $this->act('p1', 'settle');
-        self::assertSame(['Base' => [15, 2], 'Bonus' => [3, 2], 'Total' => [18, 2]], $this->components($session, 'p1', 'round-1'));
-        self::assertSame(['Banked' => [18, 2]], $this->components($session, 'p1', 'match'));
-        self::assertSame(GameStatus::Waiting, $session->view(new Viewer())->status);
-        $before = file_get_contents($this->directory . '/scores.json');
-        try {
-            $this->act('p1', 'settle');
-            self::fail('A settled round was counted twice.');
-        } catch (DomainException) {
-            self::assertSame($before, file_get_contents($this->directory . '/scores.json'));
-        }
-        $this->store = new JsonSessionStore($this->directory, new GameRegistry([new ScoringModule()]));
-        self::assertSame($session->snapshot(), $this->store->load('scores')->snapshot());
+        $this->assertFirstRound();
         $this->act('p1', 'next');
         $session = $this->act('p1', 'claim', ['gain' => 1, 'penalty' => 2]);
         self::assertSame(['Provisional' => [-1, 2]], $this->components($session, 'p1', 'turn'));
@@ -75,6 +54,32 @@ final class ScoringConformanceTest extends FilesystemTestCase
         self::assertStringContainsString('Player 1 [round-2]: Base=-1/2, Bonus=0/2, Total=-1/2', $cli->output);
         self::assertStringContainsString('Player 2 [match]: Banked=21/2, FinalBonus=5/2, Total=26/2', $cli->output);
         self::assertStringContainsString('Winners: p1', $cli->output);
+    }
+
+    private function assertFirstRound(): void
+    {
+        $this->store->create('scores', $this->registry->start('scoring'));
+        $session = $this->act('p2', 'claim', ['gain' => 2]);
+        self::assertSame(['Provisional' => [6, 2]], $this->components($session, 'p2', 'turn'));
+        self::assertSame(['Banked' => [0, 2]], $this->components($session, 'p2', 'match'));
+        $session = $this->act('p1', 'claim', ['gain' => 5]);
+        self::assertSame('round-review', $session->view(new Viewer())->phase);
+        self::assertSame(['Provisional' => [15, 2]], $this->components($session, 'p1', 'turn'));
+        self::assertNull($session->view(new Viewer())->result);
+
+        $session = $this->act('p1', 'settle');
+        self::assertSame(['Base' => [15, 2], 'Bonus' => [3, 2], 'Total' => [18, 2]], $this->components($session, 'p1', 'round-1'));
+        self::assertSame(['Banked' => [18, 2]], $this->components($session, 'p1', 'match'));
+        self::assertSame(GameStatus::Waiting, $session->view(new Viewer())->status);
+        $before = file_get_contents($this->directory . '/scores.json');
+        try {
+            $this->act('p1', 'settle');
+            self::fail('A settled round was counted twice.');
+        } catch (DomainException) {
+            self::assertSame($before, file_get_contents($this->directory . '/scores.json'));
+        }
+        $this->store = new JsonSessionStore($this->directory, new GameRegistry([new ScoringModule()]));
+        self::assertSame($session->snapshot(), $this->store->load('scores')->snapshot());
     }
 
     public function testCheckpointAtEveryDecisionBoundaryDoesNotReapplyAwards(): void

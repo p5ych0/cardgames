@@ -44,9 +44,15 @@ final class ScoringGame implements Game
         }
         $status = $this->final !== null ? GameStatus::Finished : ($phase === 'playing' ? GameStatus::Active : GameStatus::Waiting);
 
-        return new GameView('Custom scoring', $phase, $status, ['Round: ' . $this->round . '/' . $this->setup->options['rounds']],
-            $actions, ScoringRules::views($this->setup, $this->round, $this->turns, $this->history, $this->final),
-            $this->final === null ? null : ScoringRules::result($this->final, $this->history[$this->round - 1]['scores']));
+        return new GameView(
+            'Custom scoring',
+            $phase,
+            $status,
+            ['Round: ' . $this->round . '/' . $this->setup->options['rounds']],
+            $actions,
+            ScoringRules::views($this->setup, $this->round, $this->turns, $this->history, $this->final),
+            $this->final === null ? null : ScoringRules::result($this->final, $this->history[$this->round - 1]['scores'])
+        );
     }
 
     public function act(GameCommand $command): void
@@ -112,8 +118,10 @@ final class ScoringGame implements Game
 
     private static function turnInput(): InputSchema
     {
-        return new InputSchema(new Field('gain', 'Gain', InputType::Integer, minimum: 0, maximum: 9),
-            new Field('penalty', 'Penalty', InputType::Integer, default: 0, minimum: 0, maximum: 3));
+        return new InputSchema(
+            new Field('gain', 'Gain', InputType::Integer, minimum: 0, maximum: 9),
+            new Field('penalty', 'Penalty', InputType::Integer, default: 0, minimum: 0, maximum: 3)
+        );
     }
 
     private function phase(): string

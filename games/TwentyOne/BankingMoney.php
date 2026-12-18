@@ -9,50 +9,53 @@ use P5ych0\CardGames\Games\Common\Seats;
 
 final class BankingMoney
 {
-    public static function bank(TwentyOneGame $g): string
+    public static function bank(TwentyOneGame $game): string
     {
-        return $g->state['blackjack'] ? 'bank' : Seats::wallet($g->state['banker']);
+        return $game->state['blackjack'] ? 'bank' : Seats::wallet($game->state['banker']);
     }
 
-    public static function reserve(TwentyOneGame $g, string $actor, int $bet, int $cover): void
+    public static function reserve(TwentyOneGame $game, string $actor, int $bet, int $cover): void
     {
-        $chips = new ChipLedger($g->state['chips']);
+        $chips = new ChipLedger($game->state['chips']);
         $chips->transfer(Seats::wallet($actor), 'escrow', $bet);
-        $chips->transfer(self::bank($g), 'escrow', $cover);
-        $g->state['chips'] = $chips->snapshot();
+        $chips->transfer(self::bank($game), 'escrow', $cover);
+        $game->state['chips'] = $chips->snapshot();
     }
 
-    public static function affordable(TwentyOneGame $g, string $actor, int $bet, int $cover): bool
+    public static function affordable(TwentyOneGame $game, string $actor, int $bet, int $cover): bool
     {
-        return $g->state['chips'][Seats::wallet($actor)] >= $bet && $g->state['chips'][self::bank($g)] >= $cover;
+        return $game->state['chips'][Seats::wallet($actor)] >= $bet && $game->state['chips'][self::bank($game)] >= $cover;
     }
 
-    public static function maximum(TwentyOneGame $g, string $actor): int
+    public static function maximum(TwentyOneGame $game, string $actor): int
     {
-        return min($g->setup->options['max-bet'], intdiv($g->state['chips'][Seats::wallet($actor)], 2),
-            intdiv($g->state['chips'][self::bank($g)], $g->state['blackjack'] ? 3 : 2));
+        return min(
+            $game->setup->options['max-bet'],
+            intdiv($game->state['chips'][Seats::wallet($actor)], 2),
+            intdiv($game->state['chips'][self::bank($game)], $game->state['blackjack'] ? 3 : 2)
+        );
     }
 
-    public static function settle(TwentyOneGame $g): void
+    public static function settle(TwentyOneGame $game): void
     {
-        $s = &$g->state;
-        $record = ['before' => $s['before'], 'banker' => $s['banker'], 'dealer' => $g->table->codes('dealer'), 'hands' => [], 'insurance' => $s['insurance']];
-        foreach ($s['hands'] as $id => $hands) {
-            $record['hands'][$id] = array_map(static fn (array $hand): array => [...$hand, 'cards' => $g->table->codes($hand['zone'])], $hands);
+        $state = &$game->state;
+        $record = ['before' => $state['before'], 'banker' => $state['banker'], 'dealer' => $game->table->codes('dealer'), 'hands' => [], 'insurance' => $state['insurance']];
+        foreach ($state['hands'] as $id => $hands) {
+            $record['hands'][$id] = array_map(static fn (array $hand): array => [...$hand, 'cards' => $game->table->codes($hand['zone'])], $hands);
         }
-        $paid = self::settlement($record, $s['blackjack'], $g->setup->options);
-        $s['chips'] = $paid['after'];
-        $s['history'][] = [...$record, ...$paid];
-        $s['phase'] = $s['hand'] === $g->setup->options['hands'] || !self::canContinue($g) ? 'finished' : 'between';
+        $paid = self::settlement($record, $state['blackjack'], $game->setup->options);
+        $state['chips'] = $paid['after'];
+        $state['history'][] = [...$record, ...$paid];
+        $state['phase'] = $state['hand'] === $game->setup->options['hands'] || !self::canContinue($game) ? 'finished' : 'between';
     }
 
-    public static function canContinue(TwentyOneGame $g): bool
+    public static function canContinue(TwentyOneGame $game): bool
     {
-        $minimum = 2 * $g->setup->options['min-bet'];
-        $funded = array_filter(Seats::ids($g->setup), static fn (string $id): bool => $g->state['chips'][Seats::wallet($id)] >= $minimum);
+        $minimum = 2 * $game->setup->options['min-bet'];
+        $funded = array_filter(Seats::ids($game->setup), static fn (string $id): bool => $game->state['chips'][Seats::wallet($id)] >= $minimum);
 
-        return $g->state['blackjack'] ? $funded !== [] && $g->state['chips']['bank'] >= 3 * $g->setup->options['min-bet']
-            : count($funded) >= 2 && ($g->setup->options['rotate-bank'] || $g->state['chips'][self::bank($g)] >= $minimum);
+        return $game->state['blackjack'] ? $funded !== [] && $game->state['chips']['bank'] >= 3 * $game->setup->options['min-bet']
+            : count($funded) >= 2 && ($game->setup->options['rotate-bank'] || $game->state['chips'][self::bank($game)] >= $minimum);
     }
 
     /** Rebuild exact transfers from independently checkable card outcomes. */

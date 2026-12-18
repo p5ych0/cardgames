@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace P5ych0\CardGames\Games\Holdem;
 
 use InvalidArgumentException;
+use Generator;
 use P5ych0\CardGames\Games\Common\Cards;
 
 final class PokerHand
@@ -16,7 +17,7 @@ final class PokerHand
      */
     public static function best(array $cards): array
     {
-        if (!array_is_list($cards) || count($cards) < 5 || count($cards) > 7 || count(array_unique($cards)) !== count($cards)) {
+        if (!array_is_list($cards) || count($cards) < 5 || count($cards) > 7) {
             throw new InvalidArgumentException('Evaluate five to seven distinct standard cards.');
         }
         foreach ($cards as $card) {
@@ -24,24 +25,32 @@ final class PokerHand
                 throw new InvalidArgumentException('Invalid poker card.');
             }
         }
+        if (count(array_unique($cards)) !== count($cards)) {
+            throw new InvalidArgumentException('Poker cards must be distinct.');
+        }
         $best = [];
-        $n = count($cards);
-        for ($a = 0; $a < $n - 4; ++$a) {
-            for ($b = $a + 1; $b < $n - 3; ++$b) {
-                for ($c = $b + 1; $c < $n - 2; ++$c) {
-                    for ($d = $c + 1; $d < $n - 1; ++$d) {
-                        for ($e = $d + 1; $e < $n; ++$e) {
-                            $rank = self::five([$cards[$a], $cards[$b], $cards[$c], $cards[$d], $cards[$e]]);
-                            if ($best === [] || $rank > $best) {
-                                $best = $rank;
-                            }
-                        }
-                    }
-                }
+        foreach (self::combinations($cards) as $hand) {
+            $rank = self::five($hand);
+            if ($best === [] || $rank > $best) {
+                $best = $rank;
             }
         }
 
         return $best;
+    }
+
+    /** @return Generator<int, list<string>> */
+    private static function combinations(array $cards, array $chosen = [], int $start = 0): Generator
+    {
+        $remaining = 5 - count($chosen);
+        if ($remaining === 0) {
+            yield $chosen;
+
+            return;
+        }
+        for ($index = $start; $index <= count($cards) - $remaining; ++$index) {
+            yield from self::combinations($cards, [...$chosen, $cards[$index]], $index + 1);
+        }
     }
 
     public static function label(array $rank): string

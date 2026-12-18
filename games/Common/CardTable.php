@@ -24,10 +24,15 @@ final class CardTable
 
     public static function create(array $cards, array $zones, RandomStream|ShuffleStrategy $random): self
     {
-        $table = new self(Deck::from($cards), array_fill_keys($zones, []));
+        $table = self::unshuffled($cards, $zones);
         $table->reset($random);
 
         return $table;
+    }
+
+    public static function unshuffled(array $cards, array $zones): self
+    {
+        return new self(Deck::from($cards), array_fill_keys($zones, []));
     }
 
     public static function restore(array $state, array $cards, array $zones): self
@@ -57,8 +62,13 @@ final class CardTable
 
     public function reset(RandomStream|ShuffleStrategy $random): void
     {
-        $this->deck->restoreInitial();
+        $this->collect();
         $this->deck->shuffle($random instanceof RandomStream ? new StreamShuffle($random) : $random);
+    }
+
+    public function collect(): void
+    {
+        $this->deck->restoreInitial();
         $this->zones = array_fill_keys(array_keys($this->zones), []);
     }
 

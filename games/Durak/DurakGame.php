@@ -12,6 +12,7 @@ use P5ych0\CardGames\Game\Score;
 use P5ych0\CardGames\Game\ScoreValue;
 use P5ych0\CardGames\Game\Viewer;
 use P5ych0\CardGames\Games\Common\CardGame;
+use P5ych0\CardGames\Games\Common\DealFlow;
 use P5ych0\CardGames\Games\Common\Seats;
 use P5ych0\CardGames\Input\Field;
 use P5ych0\CardGames\Input\InputSchema;
@@ -21,21 +22,19 @@ final class DurakGame extends CardGame
 {
     public function view(Viewer $viewer): GameView
     {
-        $s = $this->state;
-        $lines = ['Hand: ' . $s['hand'] . '/' . $this->setup->options['hands'], 'Exposed trump: ' . $s['trump_card'],
-            'Stock: ' . $this->table->deck->count(), 'Attacker: ' . $s['attacker'] . '; defender: ' . $s['defender'],
+        if (DealFlow::pending($this)) {
+            return DealFlow::view($this, $viewer, $this->state['transfer'] ? 'Transfer Durak' : 'Throw-in Durak');
+        }
+        $state = $this->state;
+        $lines = ['Hand: ' . $state['hand'] . '/' . $this->setup->options['hands'], 'Exposed trump: ' . $state['trump_card'],
+            'Stock: ' . $this->table->deck->count(), 'Attacker: ' . $state['attacker'] . '; defender: ' . $state['defender'],
             'Attacks: ' . (implode(', ', $this->table->codes('attack')) ?: '-'),
             'Covers: ' . (implode(', ', $this->table->codes('cover')) ?: '-')];
         $scores = [];
-        if (!in_array($s['phase'], ['between', 'finished'], true)) {
-            $lines[] = 'To act: ' . $s['actor'];
+        if (!in_array($state['phase'], ['between', 'finished'], true)) {
+            $lines[] = 'To act: ' . $state['actor'];
         }
-        $losses = array_fill_keys(Seats::ids($this->setup), 0);
-        foreach ($s['history'] as $loser) {
-            if ($loser !== '') {
-                ++$losses[$loser];
-            }
-        }
+        $losses = $this->losses();
         foreach ($this->setup->players as $player) {
             $hand = Seats::hand($player->id);
             $lines[] = $player->id . ': ' . count($this->table->ids($hand)) . ' cards';
@@ -45,54 +44,91 @@ final class DurakGame extends CardGame
             $this->setup->player($viewer->playerId);
             $lines[] = 'Your hand: ' . (implode(', ', $this->table->codes(Seats::hand($viewer->playerId))) ?: '-');
         }
-        $terminal = $s['phase'] === 'finished';
-        $result = null;
-        if ($terminal) {
-            $losers = array_keys(array_filter($losses, static fn (int $n): bool => $n === max($losses)));
-            $winners = array_keys(array_filter($losses, static fn (int $n): bool => $n === min($losses)));
-            $tie = min($losses) === max($losses);
-            $result = new GameResult($tie ? 'draw' : 'completed', 'Match scored by fewest losses.', $tie ? [] : $winners, $tie ? [] : $losers);
+        $terminal = $state['phase'] === 'finished';
+        $result = $terminal ? self::result($losses) : null;
+
+        return new GameView(
+            $state['transfer'] ? 'Transfer Durak' : 'Throw-in Durak',
+            $state['phase'],
+            $terminal ? GameStatus::Finished : ($state['phase'] === 'between' ? GameStatus::Waiting : GameStatus::Active),
+            $lines,
+            $viewer->playerId === null ? [] : $this->actions($viewer->playerId),
+            $scores,
+            $result
+        );
+    }
+
+    private function losses(): array
+    {
+        $losses = array_fill_keys(Seats::ids($this->setup), 0);
+        foreach ($this->state['history'] as $loser) {
+            if ($loser !== '') {
+                ++$losses[$loser];
+            }
         }
 
-        return new GameView($s['transfer'] ? 'Transfer Durak' : 'Throw-in Durak', $s['phase'],
-            $terminal ? GameStatus::Finished : ($s['phase'] === 'between' ? GameStatus::Waiting : GameStatus::Active),
-            $lines, $viewer->playerId === null ? [] : $this->actions($viewer->playerId), $scores, $result);
+        return $losses;
+    }
+
+    private static function result(array $losses): GameResult
+    {
+        $losers = array_keys(array_filter($losses, static fn (int $count): bool => $count === max($losses)));
+        $winners = array_keys(array_filter($losses, static fn (int $count): bool => $count === min($losses)));
+        $tie = min($losses) === max($losses);
+
+        return new GameResult($tie ? 'draw' : 'completed', 'Match scored by fewest losses.', $tie ? [] : $winners, $tie ? [] : $losers);
     }
 
     private function actions(string $actor): array
     {
-        $s = $this->state;
-        if ($s['phase'] === 'between') {
+        $state = $this->state;
+        if ($state['phase'] === 'between') {
             return [new ActionDefinition('next', 'Deal the next hand')];
         }
-        if ($s['phase'] === 'finished' || $s['actor'] !== $actor) {
+        if ($state['phase'] === 'finished' || $state['actor'] !== $actor) {
             return [];
         }
+        return in_array($state['phase'], ['attack', 'throw'], true) ? $this->attackActions($actor) : $this->defenceActions($actor);
+    }
+
+    private function attackActions(string $actor): array
+    {
+        $state = $this->state;
         $actions = [];
-        if (in_array($s['phase'], ['attack', 'throw'], true)) {
-            $choices = $this->table->choices(Seats::hand($actor), DurakRules::attackCards($this, $actor));
-            if ($choices !== []) {
-                $actions[] = new ActionDefinition('attack', 'Attack / throw in', new InputSchema(new Field('cards', 'Cards', InputType::Choices,
-                    minimum: 1, maximum: $s['limit'] - count($this->table->ids('attack')), choices: $choices)));
-            }
-            if ($s['phase'] === 'throw') {
-                $actions[] = new ActionDefinition('pass', 'Pass this throw-in opportunity');
-            }
-        } else {
-            $hand = $this->table->choices(Seats::hand($actor));
-            if ($hand !== []) {
-                $actions[] = new ActionDefinition('defend', 'Cover an attack', new InputSchema(
-                    new Field('attack', 'Uncovered attack', InputType::Choice, choices: $this->table->choices('attack', DurakRules::uncovered($this))),
-                    new Field('card', 'Cover card', InputType::Choice, choices: $hand),
-                ));
-            }
-            $actions[] = new ActionDefinition('take', 'Take after opponents finish throwing in');
-            $transfer = $this->table->choices(Seats::hand($actor), DurakRules::transferCards($this));
-            if ($transfer !== []) {
-                $actions[] = new ActionDefinition('transfer', 'Transfer the attack clockwise', new InputSchema(
-                    new Field('cards', 'Matching cards', InputType::Choices, minimum: 1, maximum: count($transfer), choices: $transfer),
-                ));
-            }
+        $choices = $this->table->choices(Seats::hand($actor), DurakRules::attackCards($this, $actor));
+        if ($choices !== []) {
+            $actions[] = new ActionDefinition('attack', 'Attack / throw in', new InputSchema(new Field(
+                'cards',
+                'Cards',
+                InputType::Choices,
+                minimum: 1,
+                maximum: $state['limit'] - count($this->table->ids('attack')),
+                choices: $choices
+            )));
+        }
+        if ($state['phase'] === 'throw') {
+            $actions[] = new ActionDefinition('pass', 'Pass this throw-in opportunity');
+        }
+
+        return $actions;
+    }
+
+    private function defenceActions(string $actor): array
+    {
+        $actions = [];
+        $hand = $this->table->choices(Seats::hand($actor));
+        if ($hand !== []) {
+            $actions[] = new ActionDefinition('defend', 'Cover an attack', new InputSchema(
+                new Field('attack', 'Uncovered attack', InputType::Choice, choices: $this->table->choices('attack', DurakRules::uncovered($this))),
+                new Field('card', 'Cover card', InputType::Choice, choices: $hand),
+            ));
+        }
+        $actions[] = new ActionDefinition('take', 'Take after opponents finish throwing in');
+        $transfer = $this->table->choices(Seats::hand($actor), DurakRules::transferCards($this));
+        if ($transfer !== []) {
+            $actions[] = new ActionDefinition('transfer', 'Transfer the attack clockwise', new InputSchema(
+                new Field('cards', 'Matching cards', InputType::Choices, minimum: 1, maximum: count($transfer), choices: $transfer),
+            ));
         }
 
         return $actions;
@@ -100,6 +136,13 @@ final class DurakGame extends CardGame
 
     protected function apply(string $actor, string $action, array $arguments): void
     {
+        if (DealFlow::pending($this)) {
+            if (DealFlow::act($this, $actor, $action, $arguments)) {
+                DurakPlay::deal($this);
+            }
+
+            return;
+        }
         switch ($action) {
             case 'attack':
             case 'transfer':
@@ -118,8 +161,7 @@ final class DurakGame extends CardGame
                 DurakPlay::offer($this);
                 break;
             case 'next':
-                ++$this->state['hand'];
-                DurakPlay::deal($this, true);
+                DurakDeal::prepare($this, true);
                 break;
         }
     }

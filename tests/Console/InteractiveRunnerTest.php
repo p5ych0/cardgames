@@ -58,7 +58,9 @@ final class InteractiveRunnerTest extends FilesystemTestCase
             $read = true;
 
             return null;
-        }, static function (string $text): void {}, static function (string $text): void {}));
+        }, static function (string $text): void {
+        }, static function (string $text): void {
+        }));
         self::assertFalse($read);
     }
 

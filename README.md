@@ -1,6 +1,6 @@
 # CardGames
 
-[![CI](https://github.com/p5ych0/cardgames/actions/workflows/ci.yml/badge.svg)](https://github.com/p5ych0/cardgames/actions/workflows/ci.yml)
+[![CI](https://github.com/p5ych0/cardgames/actions/workflows/ci.yml/badge.svg)](https://github.com/p5ych0/cardgames/actions/workflows/ci.yml) [![Coverage](https://img.shields.io/badge/coverage-98.82%25-brightgreen)](#development-and-coverage)
 [![PHP](https://img.shields.io/badge/PHP-8.5%2B-777BB4)](composer.json)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 
@@ -119,9 +119,8 @@ whister can control a different participant's hand; the view identifies both.
 All stakes and balances are virtual game chips.
 
 Both Preferans profiles accept `--players=2`, `3` or `4`. Two-player tables use
-a dummy hand; four-player tables rotate the sitting dealer. Each hand begins
-with a mandatory `cut` by the dealer's previous neighbour, then `deal` by the
-dealer. See [Preferans rules and commands](docs/BUNDLED-GAMES.md#sochi-and-leningrad-preferans)
+a dummy hand; four-player tables rotate the sitting dealer. Each hand begins with the dealer's `shuffle` choice (or `keep-shuffle`),
+then a mandatory `cut` by the previous neighbour and `deal` by the dealer. See [Preferans rules and commands](docs/BUNDLED-GAMES.md#sochi-and-leningrad-preferans)
 and [fixed-shuffle test scenarios](docs/DETERMINISTIC-SCENARIOS.md).
 
 | Command | Purpose |
@@ -151,6 +150,21 @@ player view. For multiple choices enter comma-separated IDs. `/cancel` or end of
 input during a prompt discards the pending action and leaves the session. When
 no actions are available to this participant, the terminal returns; resume after
 another participant or external event advances the game.
+
+## Dealers and shuffling
+
+Player-dealt games require each dealer to select a shuffle before their first
+hand. Their choice is saved separately and can be confirmed with `keep-shuffle`
+or changed with `shuffle --type=ID` on their next turn to deal. Built-ins are
+`uniform`, `riffle`, `overhand` and `hindu`; trusted modules can register custom
+strategies, including exact scripted orders.
+
+The shared `Dealer` component records assignments, preferences, cuts and finished
+deals. The game model controls replacement and whether cutting is required.
+Durak normally has no cut and the previous loser deals; Preferans rotates all
+seats and requires a cut. Holdem supports a player on the button or an automatic
+dealer. Ochko uses its human banker; Blackjack uses the automatic house. See
+[dealing policies and examples](docs/DEALING.md) for the exact options.
 
 ## Private session storage
 
@@ -240,10 +254,10 @@ Validated with PHP 8.5.11, PHPUnit 13.5.4 and PCOV 1.0.12:
 
 | Check | Result |
 | --- | --- |
-| PHPUnit | 439 tests, 5600 assertions |
+| PHPUnit | 616 tests, 6566 assertions |
 | Failures / errors / skipped | 0 / 0 / 0 |
-| Backend rules | 132 PHP files, 0 violations |
-| Line coverage | 98.04% (2605/2657) |
+| Backend rules | 157 PHP files, 0 violations |
+| Line coverage | 98.82% (3262/3301) |
 
 Both commands run through Docker Compose without modifying the source tree or
 installing host dependencies. Checks include platform and Composer validation,
@@ -257,8 +271,12 @@ auction/whist variants, 2/3/4-player tables, exact cut/deal/move scripts and zer
 blackjack insurance/splits/doubles/surrender, and shared cards/dice/chips rollback.
 
 The rules require strict types, typed parameters/properties/returns, explicit
-class imports, strict comparisons and PHP files of at most 300 lines. The
+class imports, strict comparisons, PHP files of at most 300 lines, and functions,
+methods and closures of at most 40 source lines (including tests). The
 checker and its self-test are adapted from CardDeck's StrumOK backend checks.
+The 40-line method limit is this project's readability budget, not a PSR-12 rule.
+See the [rules and test audit](docs/QUALITY-AUDIT.md) for coverage boundaries and
+known profile limitations.
 
 Coverage output is written to `coverage/run-*/`: open `html/index.html`, or use
 `summary.txt`, `clover.xml` and `junit.xml`. GitHub Actions publishes the same files

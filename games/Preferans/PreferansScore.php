@@ -18,88 +18,127 @@ final class PreferansScore
 
     public static function apply(array $ledger, array $record, array $ids, array $options, bool $leningrad): array
     {
-        $contract = $record['contract'];
-        $factor = $leningrad ? 2 : 1;
-        if ($contract === 'raspasy') {
-            ++$ledger['raspasy_streak'];
-            $step = min($options['raspasy-limit'], $ledger['raspasy_streak']);
-            $cost = $factor * match ($options['raspasy-progression']) {
-                'arithmetic' => $step, 'geometric' => 2 ** ($step - 1), default => 1,
-            };
-            $amnesty = $options['amnesty'] ? min(array_intersect_key($record['tricks'], array_flip($ids))) : 0;
-            foreach ($ids as $id) {
-                $ledger['mountain'][$id] += ($record['tricks'][$id] - $amnesty) * $cost;
-                if ($record['tricks'][$id] === 0) {
-                    self::credit($ledger, $id, $cost, $ids, $options['pool'], $leningrad);
-                }
-            }
-
-            return $ledger;
+        if ($record['contract'] === 'raspasy') {
+            return self::raspasy($ledger, $record, $ids, $options, $leningrad);
         }
         $ledger['raspasy_streak'] = 0;
         $declarer = $record['declarer'];
-        $cost = Contracts::cost($contract);
-        $unit = $cost * $factor;
-        $taken = $record['tricks'][$declarer];
-        if ($contract === 'misere') {
-            if ($taken === 0) {
-                self::credit($ledger, $declarer, $cost, $ids, $options['pool'], $leningrad);
-            } else {
-                $ledger['mountain'][$declarer] += $taken * $unit;
-            }
-
-            return $ledger;
-        }
-        $missing = $record['resolution'] === 'played' ? max(0, Contracts::level($contract) - $taken) : 0;
-        if ($missing === 0) {
-            self::credit($ledger, $declarer, $cost, $ids, $options['pool'], $leningrad);
+        $price = Contracts::cost($record['contract']);
+        $whistPrice = $price * ($leningrad ? 2 : 1);
+        if ($record['contract'] === 'misere') {
+            $missing = $record['tricks'][$declarer];
         } else {
-            $ledger['mountain'][$declarer] += $missing * $unit;
+            $missing = $record['resolution'] === 'played'
+                ? max(0, Contracts::level($record['contract']) - $record['tricks'][$declarer]) : 0;
+        }
+        if ($missing === 0) {
+            self::credit($ledger, $declarer, $price, $ids, $options['pool'], $leningrad);
+        } else {
+            $ledger['mountain'][$declarer] += $missing * $whistPrice;
+        }
+        if ($record['contract'] === 'misere') {
+            return $ledger;
         }
         if (count($ids) === 4) {
             $bonus = $options['dealer-kitty'] ? self::kittyBonus($record['kitty']) : 0;
-            $ledger['whists'][$record['dealer']][$declarer] += ($missing + $bonus) * $unit;
+            $ledger['whists'][$record['dealer']][$declarer] += ($missing + $bonus) * $whistPrice;
         }
-        if ($record['resolution'] === 'unopposed') {
-            return $ledger;
-        }
-        $quota = Contracts::quota($contract);
-        if ($record['resolution'] === 'half') {
-            $ledger['whists'][$record['half_whister']][$declarer] += intdiv($quota * $unit, 2);
 
-            return $ledger;
-        }
-        $defenders = array_values(array_diff($ids, [$declarer, count($ids) === 4 ? $record['dealer'] : '']));
-        $whisters = $record['whisters'];
-        $total = array_sum(array_intersect_key($record['tricks'], array_flip($defenders)));
-        if (count($ids) === 2) {
-            $total += $record['tricks'][PreferansSeats::DUMMY];
-        }
-        if (count($defenders) === 2 && count($whisters) === 1 && $missing > 0 && $options['gentleman'] && $record['excluded'] === '') {
-            foreach ($defenders as $id) {
-                $ledger['whists'][$id][$declarer] += intdiv(($total + 2 * $missing) * $unit, 2);
-            }
-        } else {
-            foreach ($defenders as $id) {
-                $tricks = in_array($id, $whisters, true) ? (count($whisters) === 1 ? $total : $record['tricks'][$id]) : 0;
-                $consolation = $id === $record['excluded'] ? 0 : $missing;
-                $ledger['whists'][$id][$declarer] += ($tricks + $consolation) * $unit;
-            }
-        }
-        $liability = $options['responsibility'] === 'half' ? intdiv($unit, 2) : $unit;
-        if ($total < $quota) {
-            if (count($whisters) === 1) {
-                $ledger['mountain'][$whisters[0]] += ($quota - $total) * $liability;
-            } elseif ($quota === 1) {
-                $ledger['mountain'][$whisters[1]] += $liability;
-            } else {
-                foreach ($whisters as $id) {
-                    $ledger['mountain'][$id] += max(0, intdiv($quota, 2) - $record['tricks'][$id]) * $liability;
-                }
+        return self::defence($ledger, $record, $ids, $options, $missing, $whistPrice);
+    }
+
+    private static function raspasy(array $ledger, array $record, array $ids, array $options, bool $leningrad): array
+    {
+        ++$ledger['raspasy_streak'];
+        $step = min($options['raspasy-limit'], $ledger['raspasy_streak']);
+        $price = ($leningrad ? 2 : 1) * match ($options['raspasy-progression']) {
+            'arithmetic' => $step,
+            'geometric' => 2 ** ($step - 1),
+            default => 1,
+        };
+        $humanTricks = array_intersect_key($record['tricks'], array_flip($ids));
+        $amnesty = $options['amnesty'] ? min($humanTricks) : 0;
+        foreach ($ids as $id) {
+            $ledger['mountain'][$id] += ($record['tricks'][$id] - $amnesty) * $price;
+            if ($record['tricks'][$id] === 0) {
+                self::credit($ledger, $id, $price, $ids, $options['pool'], $leningrad);
             }
         }
 
         return $ledger;
+    }
+
+    private static function defence(
+        array $ledger,
+        array $record,
+        array $ids,
+        array $options,
+        int $missing,
+        int $price,
+    ): array {
+        $declarer = $record['declarer'];
+        $quota = Contracts::quota($record['contract']);
+        if ($record['resolution'] === 'unopposed') {
+            return $ledger;
+        }
+        if ($record['resolution'] === 'half') {
+            $ledger['whists'][$record['half_whister']][$declarer] += intdiv($quota * $price, 2);
+
+            return $ledger;
+        }
+        $sittingDealer = count($ids) === 4 ? $record['dealer'] : '';
+        $defenders = array_values(array_diff($ids, [$declarer, $sittingDealer]));
+        $total = array_sum(array_intersect_key($record['tricks'], array_flip($defenders)));
+        if (count($ids) === 2) {
+            $total += $record['tricks'][PreferansSeats::DUMMY];
+        }
+        self::whistPayments($ledger, $record, $defenders, $options, $total, $missing, $price);
+        $liability = $options['responsibility'] === 'half' ? intdiv($price, 2) : $price;
+        self::defenceShortfall($ledger, $record, $total, $quota, $liability);
+
+        return $ledger;
+    }
+
+    private static function whistPayments(
+        array &$ledger,
+        array $record,
+        array $defenders,
+        array $options,
+        int $total,
+        int $missing,
+        int $price,
+    ): void {
+        $whisters = $record['whisters'];
+        $share = count($defenders) === 2 && count($whisters) === 1 && $missing > 0
+            && $options['gentleman'] && $record['excluded'] === '';
+        foreach ($defenders as $id) {
+            if ($share) {
+                $payment = intdiv(($total + 2 * $missing) * $price, 2);
+            } else {
+                $tricks = in_array($id, $whisters, true)
+                    ? (count($whisters) === 1 ? $total : $record['tricks'][$id]) : 0;
+                $consolation = $id === $record['excluded'] ? 0 : $missing;
+                $payment = ($tricks + $consolation) * $price;
+            }
+            $ledger['whists'][$id][$record['declarer']] += $payment;
+        }
+    }
+
+    private static function defenceShortfall(array &$ledger, array $record, int $total, int $quota, int $liability): void
+    {
+        if ($total >= $quota) {
+            return;
+        }
+        $whisters = $record['whisters'];
+        if (count($whisters) === 1) {
+            $ledger['mountain'][$whisters[0]] += ($quota - $total) * $liability;
+        } elseif ($quota === 1) {
+            $ledger['mountain'][$whisters[1]] += $liability;
+        } else {
+            foreach ($whisters as $id) {
+                $ledger['mountain'][$id] += max(0, intdiv($quota, 2) - $record['tricks'][$id]) * $liability;
+            }
+        }
     }
 
     /** Exact projected settlement includes unfinished pools, so intermediate scores also balance to zero. */

@@ -18,6 +18,8 @@ final class PokerMathTest extends TestCase
     public static function hands(): array
     {
         return [
+            ['SA SK SQ SJ S+', [8, 14, 0, 0, 0, 0]],
+            ['SA H2 D3 C4 S5 DK', [4, 5, 0, 0, 0, 0]],
             ['SA SK SQ SJ S+ D2 C3', [8, 14, 0, 0, 0, 0]],
             ['SA HA DA CA SK D2 C3', [7, 14, 13, 0, 0, 0]],
             ['SA HA DA SK HK DK C3', [6, 14, 13, 0, 0, 0]],
@@ -38,8 +40,11 @@ final class PokerMathTest extends TestCase
 
     public function testSidePotsAndFoldedContributions(): void
     {
-        $settled = Pots::settle(['a' => 100, 'b' => 200, 'c' => 400, 'd' => 400],
-            ['a' => [8, 10, 0, 0, 0, 0], 'b' => [7, 9, 2, 0, 0, 0], 'c' => [6, 8, 7, 0, 0, 0]], ['a', 'b', 'c', 'd']);
+        $settled = Pots::settle(
+            ['a' => 100, 'b' => 200, 'c' => 400, 'd' => 400],
+            ['a' => [8, 10, 0, 0, 0, 0], 'b' => [7, 9, 2, 0, 0, 0], 'c' => [6, 8, 7, 0, 0, 0]],
+            ['a', 'b', 'c', 'd']
+        );
         self::assertSame(['a' => 400, 'b' => 300, 'c' => 400, 'd' => 0], $settled['awards']);
         self::assertSame([400, 300, 400], array_column($settled['pots'], 'amount'));
     }
@@ -89,4 +94,10 @@ final class PokerMathTest extends TestCase
         self::assertTrue(Betting::canRaise($round, 'a'));
         self::assertSame(120, Betting::minimum($round));
     }
+    public function testContestedPotWithoutALiveEligibleHandIsRejected(): void
+    {
+        $this->expectException(DomainException::class);
+        Pots::settle(['a' => 0, 'b' => 10, 'c' => 10], ['a' => [0, 14, 10, 9, 8, 7]], ['a', 'b', 'c']);
+    }
+
 }

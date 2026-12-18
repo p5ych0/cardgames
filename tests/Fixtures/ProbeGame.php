@@ -31,9 +31,14 @@ final class ProbeGame implements Game
             $this->services->random->integer(0, 10);
         }
 
-        return new GameView('Probe', 'playing', GameStatus::Active, ['Value: ' . $this->value],
+        return new GameView(
+            'Probe',
+            'playing',
+            GameStatus::Active,
+            ['Value: ' . $this->value],
             $viewer->playerId === null && !$this->spectatorActions ? [] : [new ActionDefinition('advance', 'Advance'),
-                new ActionDefinition('fail', 'Fail after mutation'), new ActionDefinition('corrupt', 'Produce an invalid state')]);
+                new ActionDefinition('fail', 'Fail after mutation'), new ActionDefinition('corrupt', 'Produce an invalid state')]
+        );
     }
 
     public function act(GameCommand $command): void

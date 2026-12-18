@@ -31,7 +31,15 @@ final class PreferansCheckpointTest extends TestCase
         if (in_array($change, ['open', 'partition', 'order', 'dummy', 'inactive-whist'], true)) {
             PreferansScenario::deal($game);
         }
+        PreferansScenario::shuffle($game);
         $snapshot = $game->snapshot();
+        $snapshot = self::corrupt($snapshot, $change);
+        $this->expectException(InvalidArgumentException::class);
+        $registry->restore($snapshot);
+    }
+
+    private static function corrupt(array $snapshot, string $change): array
+    {
         $s = &$snapshot['state']['state'];
         $zones = &$snapshot['state']['table']['zones'];
         switch ($change) {
@@ -60,8 +68,8 @@ final class PreferansCheckpointTest extends TestCase
                 $s['whists']['p4'] = 'whist';
                 break;
         }
-        $this->expectException(InvalidArgumentException::class);
-        $registry->restore($snapshot);
+
+        return $snapshot;
     }
 
     public function testFactoryCanChooseDifferentStrategiesAndIsNeverCalledByViewsOrRestore(): void
@@ -82,6 +90,8 @@ final class PreferansCheckpointTest extends TestCase
         }
         self::assertSame([1], $calls);
         PreferansScenario::act($game, 'p1', 'next');
+        self::assertSame([1], $calls);
+        PreferansScenario::shuffle($game);
         self::assertSame([1, 2], $calls);
         self::assertSame(range(31, 0), $game->snapshot()['state']['table']['deck']['stock']);
         $registry->restore($game->snapshot())->view(new Viewer('p1'));

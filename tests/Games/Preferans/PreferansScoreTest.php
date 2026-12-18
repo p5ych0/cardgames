@@ -37,8 +37,13 @@ final class PreferansScoreTest extends TestCase
         self::assertSame(4, $len['mountain']['a']);
         self::assertSame(14, $len['whists']['b']['a']);
         self::assertSame(14, $len['whists']['c']['a']);
-        $returned = PreferansScore::apply(PreferansScore::initial(self::IDS), [...$record, 'excluded' => 'c'], self::IDS,
-            [...self::OPTIONS, 'gentleman' => true], true);
+        $returned = PreferansScore::apply(
+            PreferansScore::initial(self::IDS),
+            [...$record, 'excluded' => 'c'],
+            self::IDS,
+            [...self::OPTIONS, 'gentleman' => true],
+            true
+        );
         self::assertSame(24, $returned['whists']['b']['a']);
         self::assertSame(0, $returned['whists']['c']['a']);
     }
@@ -47,8 +52,13 @@ final class PreferansScoreTest extends TestCase
     {
         $six = PreferansScore::apply(PreferansScore::initial(self::IDS), $this->record('6S', [7, 2, 1]), self::IDS, self::OPTIONS, false);
         self::assertSame(['a' => 0, 'b' => 0, 'c' => 2], $six['mountain']);
-        $eight = PreferansScore::apply(PreferansScore::initial(self::IDS), $this->record('8N', [10, 0, 0]), self::IDS,
-            [...self::OPTIONS, 'responsibility' => 'half'], true);
+        $eight = PreferansScore::apply(
+            PreferansScore::initial(self::IDS),
+            $this->record('8N', [10, 0, 0]),
+            self::IDS,
+            [...self::OPTIONS, 'responsibility' => 'half'],
+            true
+        );
         self::assertSame(['a' => 0, 'b' => 0, 'c' => 6], $eight['mountain']);
     }
 

@@ -33,7 +33,7 @@ final class PreferansTest extends TestCase
         $physical = $game->snapshot()['state']['table']['deck']['physical_ids'];
         for ($step = 0; $step < 160 && !$game->view(new Viewer())->status->isTerminal(); ++$step) {
             $game = $registry->restore($game->snapshot());
-            $this->step($game, $mode);
+            PreferansScenario::step($game, $mode);
             $s = $game->snapshot()['state']['state'];
             self::assertSame(0, array_sum(array_column(PreferansScore::totals($s['ledger'], 20, $leningrad), 'numerator')));
         }
@@ -47,7 +47,7 @@ final class PreferansTest extends TestCase
     {
         $game = $this->registry()->start('preferans-sochi');
         while ($game->snapshot()['state']['state']['phase'] !== 'between') {
-            $this->step($game, 'unopposed');
+            PreferansScenario::step($game, 'unopposed');
         }
         $this->act($game, 'p1', 'end');
         $this->act($game, 'p2', 'continue');
@@ -85,8 +85,7 @@ final class PreferansTest extends TestCase
     public function testSecondRaspasyKittyCardRemainsHiddenUntilSecondTrick(): void
     {
         $game = $this->registry()->start('preferans-sochi');
-        $this->step($game, 'raspasy');
-        $this->step($game, 'raspasy');
+        PreferansScenario::deal($game);
         $this->act($game, 'p1', 'pass');
         $this->act($game, 'p2', 'pass');
         $this->act($game, 'p3', 'pass');
@@ -103,47 +102,6 @@ final class PreferansTest extends TestCase
         ++$snapshot['state']['state']['ledger']['pool']['p1'];
         $this->expectException(InvalidArgumentException::class);
         $registry->restore($snapshot);
-    }
-
-    private function step(Session $game, string $mode): void
-    {
-        $s = $game->snapshot()['state']['state'];
-        $actor = $s['actor'];
-        $actions = $game->view(new Viewer($actor))->actions;
-        $args = [];
-        if ($s['phase'] === 'cut') {
-            $action = 'cut';
-            $args = ['count' => 4];
-        } elseif ($s['phase'] === 'deal') {
-            $action = 'deal';
-        } elseif ($s['phase'] === 'auction') {
-            $action = $mode !== 'raspasy' && $s['bids'] === [] ? 'bid' : 'pass';
-            if ($action === 'bid') {
-                $args = ['contract' => $mode === 'misere' ? 'misere' : '6S'];
-            }
-        } elseif (isset($actions['declare'])) {
-            $action = 'declare';
-            $args = ['contract' => $mode === 'misere' ? 'misere' : '6S',
-                'discard' => array_slice(array_keys($actions['declare']->input->fields['discard']->choices), 0, 2)];
-        } elseif (isset($actions['play'])) {
-            $action = 'play';
-            $args = ['card' => array_key_first($actions['play']->input->fields['card']->choices)];
-        } elseif (isset($actions['next'])) {
-            $action = 'next';
-        } elseif (isset($actions['accept-half'])) {
-            $action = 'accept-half';
-        } elseif (isset($actions['open'])) {
-            $action = 'open';
-        } elseif ($mode === 'unopposed') {
-            $action = 'pass';
-        } elseif ($mode === 'half') {
-            $action = isset($actions['half']) ? 'half' : 'pass';
-        } elseif ($mode === 'open') {
-            $action = in_array('whist', $s['whists'], true) ? 'pass' : 'whist';
-        } else {
-            $action = 'whist';
-        }
-        $this->act($game, $actor, $action, $args);
     }
 
     private function act(Session $game, string $actor, string $action, array $args = []): void

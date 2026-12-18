@@ -67,8 +67,13 @@ final class ScoringRules
         [$first, $second] = $players;
         $tie = $final[$first]['Total'] === $final[$second]['Total'] && $lastRound[$first]['Total'] === $lastRound[$second]['Total'];
 
-        return new GameResult($tie ? 'shared-victory' : 'lowest-total-wins', 'The model applied its final total and tie-break rule.',
-            $tie ? $players : [$first], $tie ? [] : [$second], $tie ? [$players] : [[$first], [$second]]);
+        return new GameResult(
+            $tie ? 'shared-victory' : 'lowest-total-wins',
+            'The model applied its final total and tie-break rule.',
+            $tie ? $players : [$first],
+            $tie ? [] : [$second],
+            $tie ? [$players] : [[$first], [$second]]
+        );
     }
 
     /** Provisional, settled-round and cumulative values coexist without being added together by the host. */
@@ -94,7 +99,11 @@ final class ScoringRules
 
     private static function score(GameSetup $setup, string $actor, string $scope, array $components): Score
     {
-        return new Score($actor, $setup->player($actor)->name, $scope,
-            array_map(static fn (int $value): ScoreValue => new ScoreValue($value, 2), $components));
+        return new Score(
+            $actor,
+            $setup->player($actor)->name,
+            $scope,
+            array_map(static fn (int $value): ScoreValue => new ScoreValue($value, 2), $components)
+        );
     }
 }

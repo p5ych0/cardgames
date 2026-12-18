@@ -24,8 +24,13 @@ final class CheckpointEncodingTest extends FilesystemTestCase
         $game = $this->createStub(Game::class);
         $game->method('snapshot')->willReturn($state);
         try {
-            $this->store->create('saved', new Session(new TrainerModule(), (new TrainerModule())->definition(),
-                GameSetup::numbered(3, ['hands' => 1]), new GameServices(RandomStream::seeded('encoding'), new SystemClock()), $game));
+            $this->store->create('saved', new Session(
+                new TrainerModule(),
+                (new TrainerModule())->definition(),
+                GameSetup::numbered(3, ['hands' => 1]),
+                new GameServices(RandomStream::seeded('encoding'), new SystemClock()),
+                $game
+            ));
             self::fail('Unreadable state was committed.');
         } catch (InvalidArgumentException | JsonException) {
             self::assertFileDoesNotExist($this->directory . '/saved.json');

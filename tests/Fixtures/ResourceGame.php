@@ -31,12 +31,20 @@ final class ResourceGame implements Game
     public function view(Viewer $viewer): GameView
     {
         $done = $this->deck->isEmpty();
-        $actions = $done || $viewer->playerId === null ? [] : [new ActionDefinition('cast', 'Spend energy, roll dice and draw a spell',
-            new InputSchema(new Field('reject', 'Simulate a failed effect', InputType::Boolean, default: false)))];
+        $actions = $done || $viewer->playerId === null ? [] : [new ActionDefinition(
+            'cast',
+            'Spend energy, roll dice and draw a spell',
+            new InputSchema(new Field('reject', 'Simulate a failed effect', InputType::Boolean, default: false))
+        )];
 
-        return new GameView('Resource composition fixture', $done ? 'finished' : 'casting', $done ? GameStatus::Finished : GameStatus::Active,
-            ['Energy: ' . $this->chips->balance('energy')], $actions,
-            result: $done ? new GameResult('completed', 'All spells resolved.') : null);
+        return new GameView(
+            'Resource composition fixture',
+            $done ? 'finished' : 'casting',
+            $done ? GameStatus::Finished : GameStatus::Active,
+            ['Energy: ' . $this->chips->balance('energy')],
+            $actions,
+            result: $done ? new GameResult('completed', 'All spells resolved.') : null
+        );
     }
 
     public function act(GameCommand $command): void

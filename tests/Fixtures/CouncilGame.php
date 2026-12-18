@@ -41,23 +41,36 @@ final class CouncilGame implements Game
             return new GameView('Council', 'result', GameStatus::Finished, ['Bid: ' . $this->bid], scores: [
                 new Score('sun', 'Sun team', 'match', ['Penalties' => new ScoreValue(-1, 2)]),
                 new Score('moon', 'Moon team', 'match', ['Contract' => new ScoreValue(7, 3)]),
-            ], result: new GameResult('contract-resolved', 'The model resolved the challenge.', [$this->winner], [$loser],
-                [[$this->winner], [$loser]], ['main-pot' => [$this->winner], 'bonus-pot' => [$loser]]));
+            ], result: new GameResult(
+                'contract-resolved',
+                'The model resolved the challenge.',
+                [$this->winner],
+                [$loser],
+                [[$this->winner], [$loser]],
+                ['main-pot' => [$this->winner], 'bonus-pot' => [$loser]]
+            ));
         }
         $captain = $this->setup->players[0]->id;
         $challenger = $this->setup->players[1]->id;
         if ($this->bid === 0 && $viewer->playerId === $captain) {
-            $actions[] = new ActionDefinition('bid', 'Declare a bid',
-                new InputSchema(new Field('amount', 'Bid amount', InputType::Integer, minimum: 1, maximum: 7)));
+            $actions[] = new ActionDefinition(
+                'bid',
+                'Declare a bid',
+                new InputSchema(new Field('amount', 'Bid amount', InputType::Integer, minimum: 1, maximum: 7))
+            );
         } elseif ($this->deadline !== null && $this->services->clock->now() < $this->deadline && $viewer->playerId === $challenger) {
             $actions = [new ActionDefinition('challenge', 'Interrupt the captain'), new ActionDefinition('accept', 'Accept the bid')];
         } elseif ($this->deadline !== null && $this->services->clock->now() >= $this->deadline && $viewer->playerId === $captain) {
             $actions[] = new ActionDefinition('timeout', 'Claim the expired response window');
         }
 
-        return new GameView('Council', $this->bid === 0 ? 'bidding' : 'response',
+        return new GameView(
+            'Council',
+            $this->bid === 0 ? 'bidding' : 'response',
             $actions === [] ? GameStatus::Waiting : GameStatus::Active,
-            ['Bid: ' . $this->bid, 'Deadline: ' . ($this->deadline ?? 'none')], $actions);
+            ['Bid: ' . $this->bid, 'Deadline: ' . ($this->deadline ?? 'none')],
+            $actions
+        );
     }
 
     public function act(GameCommand $command): void

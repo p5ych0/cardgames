@@ -9,190 +9,201 @@ use P5ych0\CardGames\Games\Common\Seats;
 
 final class PreferansPlay
 {
-    public static function bid(PreferansGame $g, string $actor, string $bid): void
+    public static function bid(PreferansGame $game, string $actor, string $bid): void
     {
-        $s = &$g->state;
-        $s['bids'][] = ['actor' => $actor, 'bid' => $bid];
-        $auction = self::auction($g);
+        $state = &$game->state;
+        $state['bids'][] = ['actor' => $actor, 'bid' => $bid];
+        $auction = self::auction($game);
         if (!$auction['complete']) {
-            $s['actor'] = $auction['actor'];
+            $state['actor'] = $auction['actor'];
 
             return;
         }
-        $s['kitty'] = $g->table->codes('kitty');
+        $state['kitty'] = $game->table->codes('kitty');
         if ($auction['leader'] === '') {
-            $s['contract'] = 'raspasy';
-            self::begin($g, false);
+            $state['contract'] = 'raspasy';
+            self::begin($game, false);
         } else {
-            $s['declarer'] = $s['actor'] = $auction['leader'];
-            $g->table->moveAll('kitty', Seats::hand($s['declarer']));
-            $s['phase'] = 'declare';
+            $state['declarer'] = $state['actor'] = $auction['leader'];
+            $game->table->moveAll('kitty', Seats::hand($state['declarer']));
+            $state['phase'] = 'declare';
         }
     }
 
-    public static function declare(PreferansGame $g, string $contract, array $discard): void
+    public static function declare(PreferansGame $game, string $contract, array $discard): void
     {
-        $s = &$g->state;
+        $state = &$game->state;
         foreach ($discard as $value) {
-            $zone = Seats::hand($s['declarer']);
-            $g->table->move($g->table->select($value, $zone), $zone, 'discard');
+            $zone = Seats::hand($state['declarer']);
+            $game->table->move($game->table->select($value, $zone), $zone, 'discard');
         }
-        $s['contract'] = $contract;
+        $state['contract'] = $contract;
         if ($contract === 'misere') {
-            self::begin($g, count($g->setup->players) === 2 || ($g->setup->options['misere-open'] && $s['first'] !== $s['declarer']));
+            self::begin($game, count($game->setup->players) === 2 || ($game->setup->options['misere-open'] && $state['first'] !== $state['declarer']));
         } else {
-            $s['phase'] = 'whist';
-            $s['actor'] = self::defenders($g)[0];
+            $state['phase'] = 'whist';
+            $state['actor'] = self::defenders($game)[0];
         }
     }
 
-    public static function whist(PreferansGame $g, string $actor, string $choice): void
+    public static function whist(PreferansGame $game, string $actor, string $choice): void
     {
-        $s = &$g->state;
-        $defenders = self::defenders($g);
-        if (count($g->setup->players) === 2) {
-            $s['whists'][$actor] = $choice;
-            $s['half_whister'] = $choice === 'half' ? $actor : '';
-            if ($choice === 'whist') {
-                self::begin($g, true);
-            } else {
-                self::finish($g, $choice === 'half' ? 'half' : 'unopposed');
-            }
+        $state = &$game->state;
+        $defenders = self::defenders($game);
+        if (count($game->setup->players) === 2) {
+            self::twoPlayerWhist($game, $actor, $choice);
 
             return;
         }
-        if ($s['phase'] === 'half') {
-            if ($choice === 'accept-half') {
-                self::finish($g, 'half');
-
-                return;
-            }
-            $s['excluded'] = $s['half_whister'];
-            $s['whists'][$s['half_whister']] = 'pass';
-            $s['whists'][$actor] = 'whist';
-            $s['phase'] = 'mode';
+        if ($state['phase'] === 'half') {
+            self::answerHalfWhist($game, $actor, $choice);
 
             return;
         }
         if ($choice === 'half') {
-            $s['half_whister'] = $actor;
-            $s['whists'][$actor] = 'half';
-            $s['phase'] = 'half';
-            $s['actor'] = $defenders[0] === $actor ? $defenders[1] : $defenders[0];
+            $state['half_whister'] = $actor;
+            $state['whists'][$actor] = 'half';
+            $state['phase'] = 'half';
+            $state['actor'] = $defenders[0] === $actor ? $defenders[1] : $defenders[0];
 
             return;
         }
-        $s['whists'][$actor] = $choice;
-        if ($s['whists'][$defenders[1]] === '') {
-            $s['actor'] = $defenders[1];
+        $state['whists'][$actor] = $choice;
+        if ($state['whists'][$defenders[1]] === '') {
+            $state['actor'] = $defenders[1];
 
             return;
         }
-        $whisters = self::whisters($g);
+        $whisters = self::whisters($game);
         if ($whisters === []) {
-            self::finish($g, 'unopposed');
+            self::finish($game, 'unopposed');
         } elseif (count($whisters) === 2) {
-            self::begin($g, false);
+            self::begin($game, false);
         } else {
-            $s['phase'] = 'mode';
-            $s['actor'] = $whisters[0];
+            $state['phase'] = 'mode';
+            $state['actor'] = $whisters[0];
         }
     }
 
-    public static function begin(PreferansGame $g, bool $open): void
+    private static function twoPlayerWhist(PreferansGame $game, string $actor, string $choice): void
     {
-        $g->state['phase'] = 'play';
-        $g->state['open'] = $open;
-        self::lead($g);
+        $game->state['whists'][$actor] = $choice;
+        $game->state['half_whister'] = $choice === 'half' ? $actor : '';
+        if ($choice === 'whist') {
+            self::begin($game, true);
+        } else {
+            self::finish($game, $choice === 'half' ? 'half' : 'unopposed');
+        }
     }
 
-    public static function play(PreferansGame $g, string $value): void
+    private static function answerHalfWhist(PreferansGame $game, string $actor, string $choice): void
     {
-        $s = &$g->state;
-        $zone = Seats::hand($s['turn']);
-        $id = $g->table->select($value, $zone);
-        $s['trick'][$s['turn']] = $id;
-        $g->table->move($id, $zone, 'trick');
-        if ($s['contract'] === 'misere' && $g->setup->options['misere-open']) {
-            $s['open'] = true;
-        }
-        $ids = Seats::ids($g->setup);
-        $order = PreferansSeats::order($ids, $s['dealer'], $s['contract'], $s['log']);
-        if (count($s['trick']) < count($order)) {
-            $s['turn'] = $order[count($s['trick'])];
-            self::actor($g);
+        if ($choice === 'accept-half') {
+            self::finish($game, 'half');
 
             return;
         }
-        $cards = array_map($g->table->code(...), $s['trick']);
-        $winner = Tricks::winner($cards, self::forced($g), Contracts::trump($s['contract']));
-        $s['log'][] = ['cards' => $cards, 'winner' => $winner];
-        ++$s['tricks'][$winner];
-        $g->table->moveAll('trick', 'won-' . $winner);
-        $s['trick'] = [];
-        if (count($s['log']) === 10) {
-            self::finish($g, 'played');
+        $state = &$game->state;
+        $state['excluded'] = $state['half_whister'];
+        $state['whists'][$state['half_whister']] = 'pass';
+        $state['whists'][$actor] = 'whist';
+        $state['phase'] = 'mode';
+    }
+
+    public static function begin(PreferansGame $game, bool $open): void
+    {
+        $game->state['phase'] = 'play';
+        $game->state['open'] = $open;
+        self::lead($game);
+    }
+
+    public static function play(PreferansGame $game, string $value): void
+    {
+        $state = &$game->state;
+        $zone = Seats::hand($state['turn']);
+        $id = $game->table->select($value, $zone);
+        $state['trick'][$state['turn']] = $id;
+        $game->table->move($id, $zone, 'trick');
+        if ($state['contract'] === 'misere' && $game->setup->options['misere-open']) {
+            $state['open'] = true;
+        }
+        $ids = Seats::ids($game->setup);
+        $order = PreferansSeats::order($ids, $state['dealer'], $state['contract'], $state['log']);
+        if (count($state['trick']) < count($order)) {
+            $state['turn'] = $order[count($state['trick'])];
+            self::actor($game);
 
             return;
         }
-        self::lead($g);
+        $cards = array_map($game->table->code(...), $state['trick']);
+        $winner = Tricks::winner($cards, self::forced($game), Contracts::trump($state['contract']));
+        $state['log'][] = ['cards' => $cards, 'winner' => $winner];
+        ++$state['tricks'][$winner];
+        $game->table->moveAll('trick', 'won-' . $winner);
+        $state['trick'] = [];
+        if (count($state['log']) === 10) {
+            self::finish($game, 'played');
+
+            return;
+        }
+        self::lead($game);
     }
 
-    public static function finish(PreferansGame $g, string $resolution): void
+    public static function finish(PreferansGame $game, string $resolution): void
     {
-        $s = &$g->state;
-        $record = PreferansRecord::current($g, $resolution);
-        $s['ledger'] = PreferansScore::apply($s['ledger'], $record, Seats::ids($g->setup), $g->setup->options, $s['leningrad']);
-        $s['history'][] = $record;
-        $s['phase'] = $s['hand'] === $g->setup->options['hands'] || array_sum($s['ledger']['pool']) >= count($g->setup->players) * $g->setup->options['pool'] ? 'finished' : 'between';
+        $state = &$game->state;
+        $record = PreferansRecord::current($game, $resolution);
+        $state['ledger'] = PreferansScore::apply($state['ledger'], $record, Seats::ids($game->setup), $game->setup->options, $state['leningrad']);
+        $state['history'][] = $record;
+        $state['phase'] = $state['hand'] === $game->setup->options['hands'] || array_sum($state['ledger']['pool']) >= count($game->setup->players) * $game->setup->options['pool'] ? 'finished' : 'between';
     }
 
-    public static function auction(PreferansGame $g): array
+    public static function auction(PreferansGame $game): array
     {
-        $bidders = PreferansSeats::bidders(Seats::ids($g->setup), $g->state['dealer']);
+        $bidders = PreferansSeats::bidders(Seats::ids($game->setup), $game->state['dealer']);
 
-        return Auction::read($g->state['bids'], $bidders, $bidders[0], self::minimum($g));
+        return Auction::read($game->state['bids'], $bidders, $bidders[0], self::minimum($game));
     }
 
-    public static function minimum(PreferansGame $g): int
+    public static function minimum(PreferansGame $game): int
     {
-        return $g->state['auction_min'];
+        return $game->state['auction_min'];
     }
 
-    public static function defenders(PreferansGame $g): array
+    public static function defenders(PreferansGame $game): array
     {
-        $bidders = PreferansSeats::bidders(Seats::ids($g->setup), $g->state['dealer']);
+        $bidders = PreferansSeats::bidders(Seats::ids($game->setup), $game->state['dealer']);
 
-        return array_slice(Seats::after($bidders, $g->state['declarer']), 0, -1);
+        return array_slice(Seats::after($bidders, $game->state['declarer']), 0, -1);
     }
 
-    public static function whisters(PreferansGame $g): array
+    public static function whisters(PreferansGame $game): array
     {
-        return $g->state['declarer'] === '' ? [] : array_values(array_filter(self::defenders($g), static fn (string $id): bool => $g->state['whists'][$id] === 'whist'));
+        return $game->state['declarer'] === '' ? [] : array_values(array_filter(self::defenders($game), static fn (string $id): bool => $game->state['whists'][$id] === 'whist'));
     }
 
-    public static function forced(PreferansGame $g): string
+    public static function forced(PreferansGame $game): string
     {
-        return count($g->setup->players) !== 2 && $g->state['contract'] === 'raspasy' && count($g->state['log']) < 2
-            ? Cards::suit($g->state['kitty'][count($g->state['log'])]) : '';
+        return count($game->setup->players) !== 2 && $game->state['contract'] === 'raspasy' && count($game->state['log']) < 2
+            ? Cards::suit($game->state['kitty'][count($game->state['log'])]) : '';
     }
 
-    private static function lead(PreferansGame $g): void
+    private static function lead(PreferansGame $game): void
     {
-        $s = &$g->state;
-        $ids = Seats::ids($g->setup);
-        $order = PreferansSeats::order($ids, $s['dealer'], $s['contract'], $s['log']);
+        $state = &$game->state;
+        $ids = Seats::ids($game->setup);
+        $order = PreferansSeats::order($ids, $state['dealer'], $state['contract'], $state['log']);
         if (count($order) === 4) {
-            $card = $g->table->ids('kitty')[0];
-            $s['trick'][$s['dealer']] = $card;
-            $g->table->move($card, 'kitty', 'trick');
+            $card = $game->table->ids('kitty')[0];
+            $state['trick'][$state['dealer']] = $card;
+            $game->table->move($card, 'kitty', 'trick');
         }
-        $s['turn'] = $order[count($s['trick'])];
-        self::actor($g);
+        $state['turn'] = $order[count($state['trick'])];
+        self::actor($game);
     }
 
-    private static function actor(PreferansGame $g): void
+    private static function actor(PreferansGame $game): void
     {
-        $g->state['actor'] = PreferansSeats::actor(Seats::ids($g->setup), $g->state);
+        $game->state['actor'] = PreferansSeats::actor(Seats::ids($game->setup), $game->state);
     }
 }

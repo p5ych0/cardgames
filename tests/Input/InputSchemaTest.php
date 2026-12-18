@@ -28,10 +28,14 @@ final class InputSchemaTest extends TestCase
 
     public function testDecodePreservesTypesDefaultsAndUnicode(): void
     {
-        self::assertSame(['title' => 'Дуб', 'bid' => -2, 'ready' => false, 'suit' => 'oak', 'cards' => ['a', 'b']],
-            $this->schema()->decode(['title' => 'Дуб', 'bid' => '-2', 'cards' => 'a, b']));
-        self::assertSame(['title' => 'Туз', 'bid' => 9, 'ready' => true, 'suit' => 'leaf', 'cards' => ['c'], 'note' => ''],
-            $this->schema()->normalize(['title' => 'Туз', 'bid' => 9, 'ready' => true, 'suit' => 'leaf', 'cards' => ['c'], 'note' => '']));
+        self::assertSame(
+            ['title' => 'Дуб', 'bid' => -2, 'ready' => false, 'suit' => 'oak', 'cards' => ['a', 'b']],
+            $this->schema()->decode(['title' => 'Дуб', 'bid' => '-2', 'cards' => 'a, b'])
+        );
+        self::assertSame(
+            ['title' => 'Туз', 'bid' => 9, 'ready' => true, 'suit' => 'leaf', 'cards' => ['c'], 'note' => ''],
+            $this->schema()->normalize(['title' => 'Туз', 'bid' => 9, 'ready' => true, 'suit' => 'leaf', 'cards' => ['c'], 'note' => ''])
+        );
         self::assertSame([], (new Field('cards', 'Cards', InputType::Choices, choices: ['a' => 'First']))->decode(''));
         self::assertSame('0', (new Field('choice', 'Choice', InputType::Choice, choices: ['0' => 'Zero']))->decode('0'));
     }

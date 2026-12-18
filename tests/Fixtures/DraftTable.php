@@ -29,8 +29,11 @@ final class DraftTable
 
     public static function start(GameSetup $setup, GameServices $services): self
     {
-        $table = new self($setup, Deck::from(CardSet::repeat(self::catalog(), $setup->options['packs'])),
-            Deck::from([new Card('wild', 'Wild'), new Card('wild', 'Wild')]));
+        $table = new self(
+            $setup,
+            Deck::from(CardSet::repeat(self::catalog(), $setup->options['packs'])),
+            Deck::from([new Card('wild', 'Wild'), new Card('wild', 'Wild')])
+        );
         $table->deal(new StreamShuffle($services->random));
 
         return $table;

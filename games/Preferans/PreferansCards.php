@@ -33,19 +33,19 @@ final class PreferansCards
         State::require($actual === $expected);
     }
 
-    public static function beforePlay(PreferansGame $g, array $ids): void
+    public static function beforePlay(PreferansGame $game, array $ids): void
     {
-        $s = $g->state;
-        $dealt = self::dealt($ids, $s['dealer'], $s['deal_order']);
+        $state = $game->state;
+        $dealt = self::dealt($ids, $state['dealer'], $state['deal_order']);
         foreach (PreferansSeats::slots($ids) as $id) {
             $expected = $dealt[Seats::hand($id)];
-            if ($id === $s['declarer']) {
+            if ($id === $state['declarer']) {
                 $expected = [...$expected, ...$dealt['kitty']];
             }
-            self::same($g->table->codes(Seats::hand($id)), $expected);
+            self::same($game->table->codes(Seats::hand($id)), $expected);
         }
-        State::require($g->table->codes('kitty') === ($s['phase'] === 'auction' ? $dealt['kitty'] : []));
-        State::require($s['kitty'] === ($s['phase'] === 'auction' ? [] : $dealt['kitty']));
+        State::require($game->table->codes('kitty') === ($state['phase'] === 'auction' ? $dealt['kitty'] : []));
+        State::require($state['kitty'] === ($state['phase'] === 'auction' ? [] : $dealt['kitty']));
     }
 
     public static function hands(array $record, array $ids): array

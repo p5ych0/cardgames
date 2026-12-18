@@ -46,26 +46,49 @@ final class DraftGame implements Game
                 $lines[] = $player->id . ' revealed: ' . $this->table->selected($player->id, $this->commitments[$player->id])->card->name;
             }
         }
+        $actions = $this->actions($viewer, $complete, $finished);
+        $status = $finished ? GameStatus::Finished : ($complete || $actions === [] ? GameStatus::Waiting : GameStatus::Active);
+
+        return new GameView(
+            'Garden draft',
+            $complete ? 'round-complete' : 'commit',
+            $status,
+            $lines,
+            $actions,
+            [new Score('crew', 'Shared harvest', 'match', ['Rounds' => new ScoreValue($this->round - 1 + (int) $complete)])],
+            $finished ? new GameResult(
+                'cooperative-success',
+                'Everyone completed both selections.',
+                array_column($this->setup->players, 'id')
+            ) : null
+        );
+    }
+
+    private function actions(Viewer $viewer, bool $complete, bool $finished): array
+    {
         $actions = [];
         if ($viewer->playerId !== null && !$finished) {
             if ($complete) {
                 $actions[] = new ActionDefinition('next', 'Start round two', new InputSchema(
-                    new Field('shuffle', 'Next shuffle', InputType::Choice, default: 'stream',
-                        choices: ['stream' => 'Saved random stream', 'reverse' => 'Custom reverse strategy'])));
+                    new Field(
+                        'shuffle',
+                        'Next shuffle',
+                        InputType::Choice,
+                        default: 'stream',
+                        choices: ['stream' => 'Saved random stream', 'reverse' => 'Custom reverse strategy']
+                    )
+                ));
             } elseif (!isset($this->commitments[$viewer->playerId])) {
                 $actions[] = new ActionDefinition('choose', 'Commit a hidden slot', new InputSchema(
-                    new Field('slot', 'Your hidden slot', InputType::Choice, choices: $this->table->slots($viewer->playerId))));
+                    new Field('slot', 'Your hidden slot', InputType::Choice, choices: $this->table->slots($viewer->playerId))
+                ));
                 if ($viewer->playerId === $this->setup->players[0]->id && !$this->table->supplied) {
                     $actions[] = new ActionDefinition('supply', 'Transfer a wild card and add a new event');
                 }
             }
         }
-        $status = $finished ? GameStatus::Finished : ($complete || $actions === [] ? GameStatus::Waiting : GameStatus::Active);
 
-        return new GameView('Garden draft', $complete ? 'round-complete' : 'commit', $status, $lines, $actions,
-            [new Score('crew', 'Shared harvest', 'match', ['Rounds' => new ScoreValue($this->round - 1 + (int) $complete)])],
-            $finished ? new GameResult('cooperative-success', 'Everyone completed both selections.',
-                array_column($this->setup->players, 'id')) : null);
+        return $actions;
     }
 
     public function act(GameCommand $command): void

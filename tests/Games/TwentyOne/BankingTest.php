@@ -6,6 +6,7 @@ namespace P5ych0\CardGames\Tests\Games\TwentyOne;
 
 use InvalidArgumentException;
 use P5ych0\CardGames\Game\GameCommand;
+use P5ych0\CardGames\Tests\Support\DealScenario;
 use P5ych0\CardGames\Game\GameRegistry;
 use P5ych0\CardGames\Game\GameSetup;
 use P5ych0\CardGames\Game\Session;
@@ -28,10 +29,11 @@ final class BankingTest extends TestCase
     {
         $registry = $this->registry($blackjack);
         $game = $registry->start($blackjack ? 'blackjack' : 'ochko', GameSetup::numbered($players, ['hands' => 3]));
+        DealScenario::finish($game);
         $initial = $game->snapshot();
         $supply = array_sum($initial['state']['state']['chips']);
         for ($step = 0; $step < 400 && !$game->view(new Viewer())->status->isTerminal(); ++$step) {
-            $game = $registry->restore($game->snapshot());
+            $game = DealScenario::finish($registry->restore($game->snapshot()));
             $snapshot = $game->snapshot();
             $s = $snapshot['state']['state'];
             $actor = $s['actor'];
@@ -61,7 +63,7 @@ final class BankingTest extends TestCase
     public function testNaturalPaysThreeToTwoIncludingAnOddChipStake(): void
     {
         $game = $this->rig(true, ['SA', 'S9', 'HK', 'H7']);
-        $game->act(new GameCommand('p1', 'bet', 0, ['amount' => 5]));
+        $game->act(new GameCommand('p1', 'bet', $game->revision(), ['amount' => 5]));
         self::assertTrue($game->view(new Viewer())->status->isTerminal());
         self::assertSame(2015, $game->snapshot()['state']['state']['chips']['player-p1']);
     }
@@ -69,10 +71,10 @@ final class BankingTest extends TestCase
     public function testInsuranceAgainstDealerBlackjackOffsetsTheMainLoss(): void
     {
         $game = $this->rig(true, ['S+', 'SA', 'H7', 'HK']);
-        $game->act(new GameCommand('p1', 'bet', 0, ['amount' => 5]));
+        $game->act(new GameCommand('p1', 'bet', $game->revision(), ['amount' => 5]));
         self::assertSame('insurance', $game->snapshot()['state']['state']['phase']);
         self::assertStringNotContainsString('HK', implode(' ', $game->view(new Viewer())->lines));
-        $game->act(new GameCommand('p1', 'insure', 1));
+        $game->act(new GameCommand('p1', 'insure', $game->revision()));
         self::assertTrue($game->view(new Viewer())->status->isTerminal());
         self::assertSame(2000, $game->snapshot()['state']['state']['chips']['player-p1']);
     }
@@ -80,8 +82,8 @@ final class BankingTest extends TestCase
     public function testSplitAcesReceiveOneCardAndCannotMakeNaturalBlackjack(): void
     {
         $game = $this->rig(true, ['SA', 'S9', 'HA', 'H8', 'C+', 'D9']);
-        $game->act(new GameCommand('p1', 'bet', 0, ['amount' => 10]));
-        $game->act(new GameCommand('p1', 'split', 1));
+        $game->act(new GameCommand('p1', 'bet', $game->revision(), ['amount' => 10]));
+        $game->act(new GameCommand('p1', 'split', $game->revision()));
         self::assertTrue($game->view(new Viewer())->status->isTerminal());
         self::assertSame(2040, $game->snapshot()['state']['state']['chips']['player-p1']);
         self::assertSame([40, 40], $game->snapshot()['state']['state']['history'][0]['payouts']['p1']);
@@ -90,8 +92,8 @@ final class BankingTest extends TestCase
     public function testDoubleDrawsExactlyOneCard(): void
     {
         $game = $this->rig(true, ['S5', 'S9', 'H6', 'H7', 'C+', 'D4']);
-        $game->act(new GameCommand('p1', 'bet', 0, ['amount' => 10]));
-        $game->act(new GameCommand('p1', 'double', 1));
+        $game->act(new GameCommand('p1', 'bet', $game->revision(), ['amount' => 10]));
+        $game->act(new GameCommand('p1', 'double', $game->revision()));
         $s = $game->snapshot()['state']['state'];
         self::assertSame(2040, $s['chips']['player-p1']);
         self::assertCount(3, $s['history'][0]['hands']['p1'][0]['cards']);
@@ -100,19 +102,19 @@ final class BankingTest extends TestCase
     public function testLateSurrenderLosesHalfTheStake(): void
     {
         $game = $this->rig(true, ['S+', 'S9', 'H6', 'H7']);
-        $game->act(new GameCommand('p1', 'bet', 0, ['amount' => 5]));
-        $game->act(new GameCommand('p1', 'surrender', 1));
+        $game->act(new GameCommand('p1', 'bet', $game->revision(), ['amount' => 5]));
+        $game->act(new GameCommand('p1', 'surrender', $game->revision()));
         self::assertSame(1995, $game->snapshot()['state']['state']['chips']['player-p1']);
     }
 
     public function testOchkoGoldenAcesAndHumanBank(): void
     {
         $game = $this->rig(false, ['SA', 'S+', 'HA']);
-        $game->act(new GameCommand('p2', 'bet', 0, ['amount' => 10]));
+        $game->act(new GameCommand('p2', 'bet', $game->revision(), ['amount' => 10]));
         self::assertStringNotContainsString('SA', implode(' ', $game->view(new Viewer('p1'))->lines));
-        $game->act(new GameCommand('p2', 'hit', 1));
+        $game->act(new GameCommand('p2', 'hit', $game->revision()));
         self::assertSame('bank', $game->snapshot()['state']['state']['phase']);
-        $game->act(new GameCommand('p1', 'stand', 2));
+        $game->act(new GameCommand('p1', 'stand', $game->revision()));
         self::assertSame(2020, $game->snapshot()['state']['state']['chips']['player-p2']);
         self::assertSame(1980, $game->snapshot()['state']['state']['chips']['player-p1']);
     }
@@ -127,9 +129,9 @@ final class BankingTest extends TestCase
     {
         foreach ([false => 2020, true => 1980] as $hit => $balance) {
             $game = $this->rig(true, ['S+', 'SA', 'H8', 'H6', 'D4'], ['hit-soft-17' => (bool) $hit]);
-            $game->act(new GameCommand('p1', 'bet', 0, ['amount' => 10]));
-            $game->act(new GameCommand('p1', 'decline', 1));
-            $game->act(new GameCommand('p1', 'stand', 2));
+            $game->act(new GameCommand('p1', 'bet', $game->revision(), ['amount' => 10]));
+            $game->act(new GameCommand('p1', 'decline', $game->revision()));
+            $game->act(new GameCommand('p1', 'stand', $game->revision()));
             self::assertSame($balance, $game->snapshot()['state']['state']['chips']['player-p1']);
             self::assertCount($hit ? 3 : 2, $game->snapshot()['state']['state']['history'][0]['dealer']);
         }
@@ -138,7 +140,7 @@ final class BankingTest extends TestCase
     public function testFiniteBankCannotPromiseUnfundedSplitOrDouble(): void
     {
         $game = $this->rig(true, ['S8', 'S9', 'H8', 'H7'], ['bank' => 2]);
-        $game->act(new GameCommand('p1', 'bet', 0, ['amount' => 1]));
+        $game->act(new GameCommand('p1', 'bet', $game->revision(), ['amount' => 1]));
         $actions = $game->view(new Viewer('p1'))->actions;
         self::assertArrayNotHasKey('split', $actions);
         self::assertArrayNotHasKey('double', $actions);
@@ -150,7 +152,7 @@ final class BankingTest extends TestCase
     {
         $game = $this->rig(false, []);
         $before = $game->snapshot()['state']['state']['chips'];
-        $game->act(new GameCommand('p2', 'sit-out', 0));
+        $game->act(new GameCommand('p2', 'sit-out', $game->revision()));
         self::assertSame($before, $game->snapshot()['state']['state']['chips']);
         self::assertSame([], $game->snapshot()['state']['state']['history'][0]['dealer']);
         self::assertTrue($game->view(new Viewer())->status->isTerminal());
@@ -164,7 +166,8 @@ final class BankingTest extends TestCase
     private function rig(bool $blackjack, array $draws, array $options = []): Session
     {
         $registry = $this->registry($blackjack);
-        $snapshot = $registry->start($blackjack ? 'blackjack' : 'ochko', GameSetup::numbered($blackjack ? 1 : 2, [...$options, 'hands' => 1]))->snapshot();
+        $game = $registry->start($blackjack ? 'blackjack' : 'ochko', GameSetup::numbered($blackjack ? 1 : 2, [...$options, 'hands' => 1]));
+        $snapshot = DealScenario::finish($game)->snapshot();
         $deck = &$snapshot['state']['table']['deck'];
         $chosen = [];
         foreach ($draws as $code) {

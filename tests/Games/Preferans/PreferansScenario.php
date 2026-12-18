@@ -22,8 +22,10 @@ final class PreferansScenario
         $factory = $orders === null ? null : static fn (int $hand, RandomStream $random): ShuffleStrategy
             => new OrderedShuffle($orders[$hand - 1] ?? throw new RuntimeException('No scripted shuffle for this hand.'));
 
-        return new GameRegistry([new PreferansModule($leningrad, $factory)],
-            randomFactory: static fn (): RandomStream => RandomStream::seeded('preferans-scenario'));
+        return new GameRegistry(
+            [new PreferansModule($leningrad, $factory)],
+            randomFactory: static fn (): RandomStream => RandomStream::seeded('preferans-scenario')
+        );
     }
 
     public static function act(Session $game, string $actor, string $action, array $arguments = []): void
@@ -38,8 +40,19 @@ final class PreferansScenario
 
     public static function deal(Session $game, int $cut = 4): void
     {
+        self::shuffle($game);
         self::act($game, self::state($game)['actor'], 'cut', ['count' => $cut]);
         self::act($game, self::state($game)['dealer'], 'deal');
+    }
+
+    public static function shuffle(Session $game): void
+    {
+        if (self::state($game)['phase'] !== 'shuffle') {
+            return;
+        }
+        $actor = self::state($game)['actor'];
+        $choices = $game->view(new Viewer($actor))->actions['shuffle']->input->fields['type']->choices;
+        self::act($game, $actor, 'shuffle', ['type' => isset($choices['custom']) ? 'custom' : 'uniform']);
     }
 
     public static function codes(Session $game, string $zone): array
@@ -69,7 +82,11 @@ final class PreferansScenario
         $actor = $s['actor'];
         $actions = $game->view(new Viewer($actor))->actions;
         $arguments = [];
-        if (isset($actions['cut'])) {
+        if (isset($actions['shuffle'])) {
+            self::shuffle($game);
+
+            return;
+        } elseif (isset($actions['cut'])) {
             $action = 'cut';
             $arguments = ['count' => 4];
         } elseif (isset($actions['deal'])) {
@@ -90,14 +107,20 @@ final class PreferansScenario
             $action = 'accept-half';
         } elseif (isset($actions['open'])) {
             $action = 'open';
-        } elseif ($mode === 'unopposed') {
-            $action = 'pass';
-        } elseif ($mode === 'half') {
-            $action = isset($actions['half']) ? 'half' : 'pass';
         } else {
-            $action = 'whist';
+            $action = self::defenceAction($actions, $s, $mode);
         }
         self::act($game, $actor, $action, $arguments);
+    }
+
+    private static function defenceAction(array $actions, array $state, string $mode): string
+    {
+        return match ($mode) {
+            'unopposed' => 'pass',
+            'half' => isset($actions['half']) ? 'half' : 'pass',
+            'open' => in_array('whist', $state['whists'], true) ? 'pass' : 'whist',
+            default => 'whist',
+        };
     }
 
     /** Turn a prescribed post-cut deal into the shuffler's pre-cut top-first IDs. */

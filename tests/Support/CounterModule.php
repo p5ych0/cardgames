@@ -30,10 +30,13 @@ final class CounterModule implements GameModule, Game
 
     public function definition(): GameDefinition
     {
-        return new GameDefinition(new ModelIdentity($this->name, 'counting', '1', 1, 'none'), 'Counter',
+        return new GameDefinition(
+            new ModelIdentity($this->name, 'counting', '1', 1, 'none'),
+            'Counter',
             new PlayerLimits(1, 1, 1),
             new InputSchema(new Field('initial', 'Initial value', InputType::Integer, default: 0)),
-            requiredCapabilities: $this->capabilities);
+            requiredCapabilities: $this->capabilities
+        );
     }
 
     public function validateSetup(GameSetup $setup): void
@@ -58,9 +61,17 @@ final class CounterModule implements GameModule, Game
 
     public function view(Viewer $viewer): GameView
     {
-        return new GameView('Counter', 'counting', GameStatus::Active, ['Value: ' . $this->value],
-            $viewer->playerId === null ? [] : [new ActionDefinition('add', 'Add a number',
-                new InputSchema(new Field('amount', 'Amount', InputType::Integer, default: 1)))]);
+        return new GameView(
+            'Counter',
+            'counting',
+            GameStatus::Active,
+            ['Value: ' . $this->value],
+            $viewer->playerId === null ? [] : [new ActionDefinition(
+                'add',
+                'Add a number',
+                new InputSchema(new Field('amount', 'Amount', InputType::Integer, default: 1))
+            )]
+        );
     }
 
     public function act(GameCommand $command): void

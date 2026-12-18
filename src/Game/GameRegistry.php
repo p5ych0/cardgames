@@ -91,8 +91,14 @@ final class GameRegistry
         $setup = $this->validatedSetup($identity->id, GameSetup::fromArray($snapshot['setup']), false);
         $services = new GameServices(RandomStream::restore($snapshot['random']), $this->clock);
 
-        return new Session($this->modules[$identity->id], $definition, $setup, $services,
-            GameRestorer::restore($this->modules[$identity->id], $setup, $snapshot['state'], $services), $snapshot['revision']);
+        return new Session(
+            $this->modules[$identity->id],
+            $definition,
+            $setup,
+            $services,
+            GameRestorer::restore($this->modules[$identity->id], $setup, $snapshot['state'], $services),
+            $snapshot['revision']
+        );
     }
 
     private function validatedSetup(string $id, GameSetup $setup, bool $defaults): GameSetup

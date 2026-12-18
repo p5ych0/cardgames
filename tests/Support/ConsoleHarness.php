@@ -21,9 +21,15 @@ final class ConsoleHarness
 
         return $this->application->run(
             $arguments,
-            static function () use (&$input): ?string { return array_shift($input); },
-            function (string $text): void { $this->output .= $text; },
-            function (string $text): void { $this->error .= $text; },
+            static function () use (&$input): ?string {
+                return array_shift($input);
+            },
+            function (string $text): void {
+                $this->output .= $text;
+            },
+            function (string $text): void {
+                $this->error .= $text;
+            },
         );
     }
 }

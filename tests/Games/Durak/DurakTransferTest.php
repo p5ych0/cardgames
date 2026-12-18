@@ -6,6 +6,7 @@ namespace P5ych0\CardGames\Tests\Games\Durak;
 
 use DomainException;
 use P5ych0\CardGames\Game\GameCommand;
+use P5ych0\CardGames\Tests\Support\DealScenario;
 use P5ych0\CardGames\Game\GameRegistry;
 use P5ych0\CardGames\Game\GameSetup;
 use P5ych0\CardGames\Game\Session;
@@ -27,7 +28,7 @@ final class DurakTransferTest extends TestCase
         self::assertSame('p1', $s['original']);
         self::assertSame('p3', $s['attacker']);
         self::assertSame(4, $s['limit']);
-        $game->act(new GameCommand('p1', 'take', 3));
+        $game->act(new GameCommand('p1', 'take', $game->revision()));
         while ($game->snapshot()['state']['state']['phase'] === 'throw') {
             $snapshot = $game->snapshot();
             $game->act(new GameCommand($snapshot['state']['state']['actor'], 'pass', $snapshot['revision']));
@@ -54,9 +55,10 @@ final class DurakTransferTest extends TestCase
     {
         $registry = new GameRegistry([new DurakModule(true)], randomFactory: static fn (): RandomStream => RandomStream::seeded('first-bout'));
         $game = $registry->start('durak-transfer', GameSetup::numbered(2, ['transfer-first' => false]));
+        DealScenario::finish($game);
         $s = $game->snapshot()['state']['state'];
         $card = array_key_first($game->view(new Viewer($s['actor']))->actions['attack']->input->fields['cards']->choices);
-        $game->act(new GameCommand($s['actor'], 'attack', 0, ['cards' => [$card]]));
+        $game->act(new GameCommand($s['actor'], 'attack', $game->revision(), ['cards' => [$card]]));
         self::assertArrayNotHasKey('transfer', $game->view(new Viewer($s['defender']))->actions);
     }
 
@@ -64,14 +66,15 @@ final class DurakTransferTest extends TestCase
     {
         $registry = new GameRegistry([new DurakModule()], randomFactory: static fn (): RandomStream => RandomStream::seeded('refill'));
         $game = $registry->start('durak');
+        DealScenario::finish($game);
         $before = $game->snapshot();
         $s = $before['state']['state'];
         $stock = $before['state']['table']['deck']['stock'];
         self::assertSame($s['trump_card'], $before['state']['table']['deck']['cards'][$stock[0]]['code']);
         $choice = array_key_first($game->view(new Viewer($s['actor']))->actions['attack']->input->fields['cards']->choices);
-        $game->act(new GameCommand($s['actor'], 'attack', 0, ['cards' => [$choice]]));
-        $game->act(new GameCommand($s['defender'], 'take', 1));
-        $game->act(new GameCommand($s['attacker'], 'pass', 2));
+        $game->act(new GameCommand($s['actor'], 'attack', $game->revision(), ['cards' => [$choice]]));
+        $game->act(new GameCommand($s['defender'], 'take', $game->revision()));
+        $game->act(new GameCommand($s['attacker'], 'pass', $game->revision()));
         self::assertContains($stock[array_key_last($stock)], $game->snapshot()['state']['table']['zones']['hand-' . $s['attacker']]);
         self::assertCount(6, $game->snapshot()['state']['table']['zones']['hand-' . $s['attacker']]);
     }
@@ -92,7 +95,8 @@ final class DurakTransferTest extends TestCase
     private function rig(array $hands): Session
     {
         $registry = new GameRegistry([new DurakModule(true)]);
-        $snapshot = $registry->start('durak-transfer', GameSetup::numbered(count($hands)))->snapshot();
+        $game = $registry->start('durak-transfer', GameSetup::numbered(count($hands)));
+        $snapshot = DealScenario::finish($game)->snapshot();
         $table = &$snapshot['state']['table'];
         $byCode = array_flip(array_column($table['deck']['cards'], 'code'));
         $inPlay = [];

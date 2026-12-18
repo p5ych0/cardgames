@@ -30,6 +30,7 @@ use SplFileInfo;
 require dirname(__DIR__) . '/vendor/autoload.php';
 
 const SOURCE_LIMIT = 300;
+const METHOD_LIMIT = 40;
 
 function walk(Node $node, ?Node $parent = null): Generator
 {
@@ -69,61 +70,83 @@ function declaredClasses(array $statements, string $namespace = ''): array
     return $classes;
 }
 
+function registerImports(Use_|GroupUse $node, array &$imports): void
+{
+    foreach ($node->uses as $item) {
+        $kind = $item->type === Use_::TYPE_UNKNOWN ? $node->type : $item->type;
+        $imports[importKey($kind, $item->getAlias()->toString())] = $item;
+    }
+}
+
+function registerName(Name $node, ?Node $parent, string $namespace, array $classes, array &$used, array &$references): void
+{
+    $kind = match (true) {
+        $node->isQualified() => Use_::TYPE_NORMAL,
+        $parent instanceof FuncCall => Use_::TYPE_FUNCTION,
+        $parent instanceof ConstFetch => Use_::TYPE_CONSTANT,
+        default => Use_::TYPE_NORMAL,
+    };
+    $key = importKey($kind, $node->getFirst());
+    $used[$key] = true;
+    $localName = strtolower(ltrim($namespace . '\\' . $node->toString(), '\\'));
+    if (
+        $kind === Use_::TYPE_NORMAL
+        && !in_array(strtolower($node->toString()), ['self', 'static', 'parent'], true)
+        && !isset($classes[$localName])
+    ) {
+        $references[$key] = $node;
+    }
+}
+
+function checkNode(Node $node, callable $report): void
+{
+    $line = $node->getStartLine();
+    if ($node instanceof Name && ($node->isFullyQualified() || $node->isRelative())) {
+        $report($line, 'Import ' . $node->toCodeString() . ' instead of using it inline');
+    } elseif (($node instanceof Param || $node instanceof Property) && $node->type === null) {
+        $report($line, 'Missing parameter or property type');
+    } elseif ($node instanceof FunctionLike && !$node instanceof PropertyHook) {
+        $magic = $node instanceof ClassMethod
+            && in_array($node->name->toLowerString(), ['__construct', '__destruct'], true);
+        if ($node->getReturnType() === null && !$magic) {
+            $report($line, 'Missing return type');
+        }
+        if ($node->getEndLine() - $line + 1 > METHOD_LIMIT) {
+            $report($line, 'Function or method exceeds ' . METHOD_LIMIT . ' lines');
+        }
+    } elseif ($node instanceof Equal || $node instanceof NotEqual) {
+        $report($line, 'Use strict comparison');
+    }
+}
+
+function documentedNames(Node $node): array
+{
+    $used = [];
+    $doc = $node->getDocComment();
+    if ($doc !== null) {
+        preg_match_all('/(?<![$@])\b[A-Za-z_][A-Za-z0-9_]*\b/', $doc->getText(), $names);
+        foreach ($names[0] as $name) {
+            $used[importKey(Use_::TYPE_NORMAL, $name)] = true;
+        }
+    }
+
+    return $used;
+}
+
 function checkScope(array $statements, callable $report, array $classes, string $namespace = ''): void
 {
     $imports = $used = $references = [];
     foreach ($statements as $statement) {
         foreach (walk($statement) as [$node, $parent]) {
-            $line = $node->getStartLine();
+            checkNode($node, $report);
             if ($node instanceof Namespace_) {
                 checkScope($node->stmts ?? [], $report, $classes, $node->name?->toString() ?? '');
             } elseif ($node instanceof Use_ || $node instanceof GroupUse) {
-                foreach ($node->uses as $item) {
-                    $kind = $item->type === Use_::TYPE_UNKNOWN ? $node->type : $item->type;
-                    $imports[importKey($kind, $item->getAlias()->toString())] = $item;
-                }
-            } elseif ($node instanceof Name) {
-                if ($node->isFullyQualified() || $node->isRelative()) {
-                    $report($line, 'Import ' . $node->toCodeString() . ' instead of using it inline');
-                    continue;
-                }
-                $kind = match (true) {
-                    $node->isQualified() => Use_::TYPE_NORMAL,
-                    $parent instanceof FuncCall => Use_::TYPE_FUNCTION,
-                    $parent instanceof ConstFetch => Use_::TYPE_CONSTANT,
-                    default => Use_::TYPE_NORMAL,
-                };
-                $key = importKey($kind, $node->getFirst());
-                $used[$key] = true;
-                $localName = strtolower(ltrim($namespace . '\\' . $node->toString(), '\\'));
-                if (
-                    $kind === Use_::TYPE_NORMAL
-                    && !in_array(strtolower($node->toString()), ['self', 'static', 'parent'], true)
-                    && !isset($classes[$localName])
-                ) {
-                    $references[$key] = $node;
-                }
-            } elseif (($node instanceof Param || $node instanceof Property) && $node->type === null) {
-                $report($line, 'Missing parameter or property type');
-            } elseif ($node instanceof FunctionLike && !$node instanceof PropertyHook
-                && $node->getReturnType() === null
-            ) {
-                $magic = $node instanceof ClassMethod
-                    && in_array($node->name->toLowerString(), ['__construct', '__destruct'], true);
-                if (!$magic) {
-                    $report($line, 'Missing return type');
-                }
-            } elseif ($node instanceof Equal || $node instanceof NotEqual) {
-                $report($line, 'Use strict comparison');
+                registerImports($node, $imports);
+            } elseif ($node instanceof Name && !$node->isFullyQualified() && !$node->isRelative()) {
+                registerName($node, $parent, $namespace, $classes, $used, $references);
             }
-
-            $doc = $node->getDocComment();
-            if ($doc !== null) {
-                preg_match_all('/(?<![$@])\b[A-Za-z_][A-Za-z0-9_]*\b/', $doc->getText(), $names);
-                foreach ($names[0] as $name) {
-                    $used[importKey(Use_::TYPE_NORMAL, $name)] = true;
-                }
-            }
+            $used += documentedNames($node);
         }
     }
     foreach (array_diff_key($references, $imports) as $name) {

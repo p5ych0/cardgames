@@ -45,8 +45,13 @@ final class ProtocolValuesTest extends TestCase
         $view = new GameView('Results', 'match-end', GameStatus::Finished, ['Model order is authoritative.'], scores: [
             new Score('red', 'Red', 'match', ['Penalty' => new ScoreValue(-7, 3)]),
             new Score('blue', 'Blue', 'match', ['Points' => new ScoreValue(100)]),
-        ], result: new GameResult('draw', 'Teams share the result.', ['red', 'blue'], ranking: [['red', 'blue']],
-            awards: ['main-pot' => ['red'], 'side-pot' => ['blue']]));
+        ], result: new GameResult(
+            'draw',
+            'Teams share the result.',
+            ['red', 'blue'],
+            ranking: [['red', 'blue']],
+            awards: ['main-pot' => ['red'], 'side-pot' => ['blue']]
+        ));
         $output = (new TextRenderer())->render($view, 12);
         self::assertStringContainsString('Penalty=-7/3', $output);
         self::assertStringContainsString('Points=100', $output);
@@ -57,13 +62,19 @@ final class ProtocolValuesTest extends TestCase
         self::assertStringContainsString('side-pot: blue', $output);
         self::assertLessThan(strpos($output, 'Blue [match]'), strpos($output, 'Red [match]'));
         self::assertStringContainsString('Session aborted.', (new TextRenderer())->render(
-            new GameView('Stopped', 'end', GameStatus::Aborted, [], result: new GameResult('aborted', 'Model aborted.')), 0));
+            new GameView('Stopped', 'end', GameStatus::Aborted, [], result: new GameResult('aborted', 'Model aborted.')),
+            0
+        ));
     }
 
     public function testAdapterCannotSilentlyIgnoreUnsupportedCapabilities(): void
     {
-        $definition = new GameDefinition(new ModelIdentity('timed', 'race', '1', 1, 'none'), 'Timed', new PlayerLimits(2, 2, 2),
-            requiredCapabilities: ['real-time-input']);
+        $definition = new GameDefinition(
+            new ModelIdentity('timed', 'race', '1', 1, 'none'),
+            'Timed',
+            new PlayerLimits(2, 2, 2),
+            requiredCapabilities: ['real-time-input']
+        );
         $definition->requireCapabilities(['real-time-input', 'actor-selection']);
         $this->expectException(DomainException::class);
         $definition->requireCapabilities(['actor-selection']);
@@ -78,11 +89,11 @@ final class ProtocolValuesTest extends TestCase
 
     public static function invalidValues(): array
     {
-        $identity = new ModelIdentity('model', 'rules', '1', 1, 'catalog');
-        $limits = new PlayerLimits(1, 2, 1);
-        $result = new GameResult('done', 'Complete.');
-        $field = new Field('as', 'Reserved', InputType::Text);
+        return [...self::invalidPlayers(), ...self::invalidDefinitions(), ...self::invalidScoresAndViews()];
+    }
 
+    private static function invalidPlayers(): array
+    {
         return [
             [static fn (): PlayerLimits => new PlayerLimits(0, 2, 1)],
             [static fn (): PlayerLimits => new PlayerLimits(3, 2, 3)],
@@ -106,6 +117,16 @@ final class ProtocolValuesTest extends TestCase
             [static fn (): Player => new Player('p1', "secret\nline")],
             [static fn (): Viewer => new Viewer('')],
             [static fn (): GameCommand => new GameCommand('p1', 'act', -1)],
+        ];
+    }
+
+    private static function invalidDefinitions(): array
+    {
+        $identity = new ModelIdentity('model', 'rules', '1', 1, 'catalog');
+        $limits = new PlayerLimits(1, 2, 1);
+        $field = new Field('as', 'Reserved', InputType::Text);
+
+        return [
             [static fn (): ModelIdentity => new ModelIdentity('model', 'rules', '1', 0, 'catalog')],
             [static fn (): ModelIdentity => ModelIdentity::fromArray(array_replace($identity->toArray(), ['rules_version' => 1]))],
             [static fn (): ModelIdentity => ModelIdentity::fromArray(array_replace($identity->toArray(), ['state_version' => '1']))],
@@ -116,6 +137,14 @@ final class ProtocolValuesTest extends TestCase
             [static fn (): GameDefinition => new GameDefinition($identity, 'Model', $limits, rules: ['bad' => 1])],
             [static fn (): GameDefinition => new GameDefinition($identity, 'Model', $limits, requiredCapabilities: [1])],
             [static fn (): GameDefinition => new GameDefinition($identity, 'Model', $limits, requiredCapabilities: ['a', 'a'])],
+        ];
+    }
+
+    private static function invalidScoresAndViews(): array
+    {
+        $result = new GameResult('done', 'Complete.');
+
+        return [
             [static fn (): ScoreValue => new ScoreValue(1, 0)],
             [static fn (): Score => new Score('p1', 'One', 'match', ['bad' => 1])],
             [static fn (): GameResult => new GameResult('done', 'Done', ['p1'], ['p1'])],
@@ -130,9 +159,15 @@ final class ProtocolValuesTest extends TestCase
             [static fn (): GameView => new GameView('Game', 'play', GameStatus::Active, [1])],
             [static fn (): GameView => new GameView('Game', 'play', GameStatus::Active, ['key' => 'line'])],
             [static fn (): GameView => new GameView('Game', 'play', GameStatus::Active, [], ['not-an-action'])],
-            [static fn (): GameView => new GameView('Game', 'play', GameStatus::Active, [],
-                [new ActionDefinition('act', 'One'), new ActionDefinition('act', 'Two')])],
+            [static fn (): GameView => new GameView(
+                'Game',
+                'play',
+                GameStatus::Active,
+                [],
+                [new ActionDefinition('act', 'One'), new ActionDefinition('act', 'Two')]
+            )],
             [static fn (): GameView => new GameView('Game', 'play', GameStatus::Active, [], scores: [1])],
         ];
     }
+
 }

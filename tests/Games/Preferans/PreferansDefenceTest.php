@@ -117,8 +117,7 @@ final class PreferansDefenceTest extends TestCase
 
     private function deal(Session $game): void
     {
-        $this->act($game, $game->snapshot()['state']['state']['actor'], 'cut', ['count' => 4]);
-        $this->act($game, $game->snapshot()['state']['state']['dealer'], 'deal');
+        PreferansScenario::deal($game);
     }
 
     private function act(Session $game, string $actor, string $action, array $arguments = []): void

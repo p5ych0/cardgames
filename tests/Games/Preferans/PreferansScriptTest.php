@@ -5,6 +5,8 @@ declare(strict_types=1);
 namespace P5ych0\CardGames\Tests\Games\Preferans;
 
 use P5ych0\CardGames\Game\GameSetup;
+use P5ych0\CardGames\Game\GameRegistry;
+use P5ych0\CardGames\Game\Session;
 use P5ych0\CardGames\Game\Viewer;
 use P5ych0\CardGames\Games\Preferans\PreferansScore;
 use PHPUnit\Framework\Attributes\DataProvider;
@@ -33,6 +35,26 @@ final class PreferansScriptTest extends TestCase
         self::assertSame(self::SECOND, PreferansScenario::codes($game, 'hand-p2'));
         self::assertSame(self::THIRD, PreferansScenario::codes($game, $players === 2 ? 'hand-@dummy' : 'hand-p3'));
         self::assertSame(self::KITTY, PreferansScenario::codes($game, 'kitty'));
+        self::declareAndWhist($game, $players);
+        $game = self::playTenTricks($game, $registry, $players);
+        $s = PreferansScenario::state($game);
+        self::assertTrue($game->view(new Viewer())->status->isTerminal());
+        self::assertSame(10, $s['tricks']['p1']);
+        self::assertSame(2, $s['ledger']['pool']['p1']);
+        self::assertSame($players === 2 ? 8 : 4, $s['ledger']['mountain']['p2']);
+        $totals = PreferansScore::totals($s['ledger'], 20, $leningrad);
+        $expected = match ($players) {
+            2 => $leningrad ? [240, -240] : [200, -200],
+            3 => $leningrad ? [160, -80, -80] : [120, -60, -60],
+            4 => $leningrad ? [200, -120, -120, 40] : [140, -100, -100, 60],
+        };
+        self::assertSame($expected, array_column($totals, 'numerator'));
+        self::assertSame([], PreferansScenario::codes($game, 'trick'));
+        self::assertCount(30, PreferansScenario::codes($game, 'won-p1'));
+    }
+
+    private static function declareAndWhist(Session $game, int $players): void
+    {
         PreferansScenario::act($game, 'p1', 'bid', ['contract' => '6S']);
         PreferansScenario::act($game, 'p2', 'pass');
         if ($players !== 2) {
@@ -49,6 +71,10 @@ final class PreferansScriptTest extends TestCase
         if ($players !== 2) {
             PreferansScenario::act($game, 'p3', 'whist');
         }
+    }
+
+    private static function playTenTricks(Session $game, GameRegistry $registry, int $players): Session
+    {
         $strong = $players === 2 ? ['S7', 'SA', 'SK', 'SQ', 'SJ', 'S+', 'S9', 'S8', 'CA', 'CK'] : self::STRONG;
         $second = $players === 2 ? ['D7', 'C7', 'C8', 'C9', 'C+', 'CJ', 'CQ', 'D8', 'D9', 'D+'] : self::SECOND;
         for ($trick = 0; $trick < 10; ++$trick) {
@@ -62,20 +88,8 @@ final class PreferansScriptTest extends TestCase
             }
             self::assertSame('p1', PreferansScenario::state($game)['log'][$trick]['winner']);
         }
-        $s = PreferansScenario::state($game);
-        self::assertTrue($game->view(new Viewer())->status->isTerminal());
-        self::assertSame(10, $s['tricks']['p1']);
-        self::assertSame(2, $s['ledger']['pool']['p1']);
-        self::assertSame($players === 2 ? 8 : 4, $s['ledger']['mountain']['p2']);
-        $totals = PreferansScore::totals($s['ledger'], 20, $leningrad);
-        $expected = match ($players) {
-            2 => $leningrad ? [240, -240] : [200, -200],
-            3 => $leningrad ? [160, -80, -80] : [120, -60, -60],
-            4 => $leningrad ? [200, -120, -120, 40] : [140, -100, -100, 60],
-        };
-        self::assertSame($expected, array_column($totals, 'numerator'));
-        self::assertSame([], PreferansScenario::codes($game, 'trick'));
-        self::assertCount(30, PreferansScenario::codes($game, 'won-p1'));
+
+        return $game;
     }
 
     public function testFourPlayerKittyCardsWinFirstTwoRaspasyTricksForDealer(): void
