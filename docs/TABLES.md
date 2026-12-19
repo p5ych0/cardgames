@@ -77,6 +77,13 @@ and clears all confirmations. Only a remaining participant's next explicit
 requires every participant's consent, a permitted actual roster, current holds,
 and the owner or the configured unanimous-start system policy.
 
+For waiting tables, an optional request-scoped `canPrepare(Table, TableActor)`
+callback checks host admission independently of capacity. The projection and
+the command transaction consult it for join, ready, unready and start. This
+allows a host to pause preparation while preserving leave and active play.
+A full table can still offer ready. Lock the enclosing resource before calling
+the command service and use the same read-only predicate for both paths.
+
 A host can pass a request-scoped, read-only `canStart` closure to `TableService`.
 It receives the current `Table` and returns a boolean. Use it to check admission
 outside the engine, such as current permissions for every participant.

@@ -18,14 +18,17 @@ final readonly class TableService
     private TableAccess $access;
     private TableProjection $projection;
 
-    /** @param null|Closure(Table):bool $canStart Host admission check, repeated inside the start transaction. */
+    /**
+     * @param null|Closure(Table, TableActor):bool $canPrepare Host admission independent of seat capacity.
+     * @param null|Closure(Table):bool $canStart Host admission check, repeated inside the start transaction.
+     */
     public function __construct(private TableStore $store, private TableRules $rules,
         private Clock $clock = new SystemClock(), private TableIds $ids = new SecureTableIds(),
         ?ReservationPort $reservations = null, private ParticipationPolicy $policy = new LocalParticipationPolicy(),
-        private ?Closure $canStart = null)
+        private ?Closure $canStart = null, private ?Closure $canPrepare = null)
     {
         $this->access = new TableAccess();
-        $this->projection = new TableProjection($clock, $canStart);
+        $this->projection = new TableProjection($clock, $canStart, $canPrepare);
         $this->funding = new TableFunding($store->transaction(), $clock, $ids, $reservations);
         $this->seating = new TableSeating($rules, $this->funding, $ids, $clock, $policy, $this->access);
         $this->commands = new TableCommands($this->seating, new TableLifecycle($rules, $this->funding, $ids, $clock, $policy), $this->access);
@@ -94,6 +97,11 @@ final readonly class TableService
     {
         return $this->change($command->tableId, $command->expectedRevision, $actor,
             function (Table $table) use ($command, $actor): void {
+                $admission = [TableOperation::Join, TableOperation::Ready, TableOperation::Unready, TableOperation::Start];
+                if ($this->canPrepare !== null && in_array($command->operation, $admission, true)
+                    && !($this->canPrepare)($table, $actor)) {
+                    throw new DomainException('The host has suspended admission or preparation.');
+                }
                 if ($command->operation === TableOperation::Start && $this->canStart !== null && !($this->canStart)($table)) {
                     throw new DomainException('The current roster is no longer eligible to start.');
                 }

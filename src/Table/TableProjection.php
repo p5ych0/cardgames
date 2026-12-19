@@ -11,8 +11,11 @@ use P5ych0\CardGames\Runtime\Clock;
 
 final readonly class TableProjection
 {
-    /** @param null|Closure(Table):bool $canStart External admission for a hosted roster. */
-    public function __construct(private Clock $clock, private ?Closure $canStart = null)
+    /**
+     * @param null|Closure(Table, TableActor):bool $canPrepare Host admission independent of seat capacity.
+     * @param null|Closure(Table):bool $canStart External admission for a hosted roster.
+     */
+    public function __construct(private Clock $clock, private ?Closure $canStart = null, private ?Closure $canPrepare = null)
     {
     }
 
@@ -47,16 +50,17 @@ final readonly class TableProjection
         $seat = $table->seat($actor->playerId);
         $actions = [];
         if ($table->status() === TableStatus::Waiting && !$table->draining() && !$actor->isSystem()) {
-            if ($seat === null && count($table->seats()) < $table->config()->capacity()) {
+            $admitted = $this->canPrepare === null || ($this->canPrepare)($table, $actor);
+            if ($admitted && $seat === null && count($table->seats()) < $table->config()->capacity()) {
                 $actions[] = 'join';
             }
             if ($seat !== null && $seat->disconnectedUntil === null) {
                 $actions[] = 'leave';
-                if ($seat->waitingExpiry($now) === null && $table->config()->funding->accepts($seat->buyIn)) {
+                if ($admitted && $seat->waitingExpiry($now) === null && $table->config()->funding->accepts($seat->buyIn)) {
                     $actions[] = $seat->ready ? 'unready' : 'ready';
                 }
             }
-            if ($actor->playerId === $table->ownerId && $this->startable($table, $now)) {
+            if ($admitted && $actor->playerId === $table->ownerId && $this->startable($table, $now)) {
                 $actions[] = 'start';
             }
         }

@@ -6,9 +6,13 @@ namespace P5ych0\CardGames\Tests\Table;
 
 use DomainException;
 use P5ych0\CardGames\Table\FundingTerms;
+use P5ych0\CardGames\Table\Table;
+use P5ych0\CardGames\Table\TableActor;
+use P5ych0\CardGames\Table\TableCommand;
 use P5ych0\CardGames\Table\TableConfig;
 use P5ych0\CardGames\Table\TableMode;
 use P5ych0\CardGames\Table\TableOperation;
+use P5ych0\CardGames\Table\TableService;
 use PHPUnit\Framework\TestCase;
 
 final class TableReadinessTest extends TestCase
@@ -73,5 +77,25 @@ final class TableReadinessTest extends TestCase
         self::assertSame('between', $table->game->phase);
         self::assertSame([], $table->readyNext);
         self::assertSame($calls, $scenario->funds->calls);
+    }
+
+    public function testPausedAdmissionPreservesLeaveAndRejectsPreviouslyAvailablePreparation(): void
+    {
+        $s = new TableScenario();
+        $ready = $s->ready($s->create());
+        $paused = new TableService($s->store, $s->rules, $s->clock,
+            canPrepare: static fn (Table $table, TableActor $actor): bool => false);
+        self::assertSame(['leave'], $paused->view($ready->id, $s->alice)->actions);
+        self::assertSame(['close'], $paused->view($ready->id, $s->owner)->actions);
+        $before = $s->store->capture();
+        try {
+            $paused->execute(new TableCommand($ready->id, $ready->revision, TableOperation::Unready), $s->alice);
+            self::fail('A suspended participant cannot change readiness.');
+        } catch (DomainException) {
+            self::assertSame($before, $s->store->capture());
+        }
+        $left = $paused->execute(new TableCommand($ready->id, $ready->revision, TableOperation::Leave), $s->alice);
+        self::assertCount(1, $left->seats);
+        self::assertContains('join', $s->service->view($ready->id, $s->alice)->actions);
     }
 }

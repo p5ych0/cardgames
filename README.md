@@ -277,10 +277,10 @@ and a process timeout of 1800 seconds.
 
 | Check | Result |
 | --- | --- |
-| PHPUnit | 899 tests, 7844 assertions |
+| PHPUnit | 900 tests, 7849 assertions |
 | Failures / errors / skipped | 0 / 0 / 0 |
 | Backend rules | 301 PHP files, 0 violations |
-| Line coverage | 96.04% (4928/5131), rounded from Clover |
+| Line coverage | 96.05% (4933/5136), rounded from Clover |
 
 Both commands run through Docker Compose without modifying the source tree or
 installing host dependencies. Checks include platform and Composer validation,

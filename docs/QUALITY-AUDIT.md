@@ -38,10 +38,10 @@ CI publishes the per-class HTML and Clover reports for inspection.
 
 ## Measured result
 
-The 19 December 2026 Docker Compose gate passed with 899 tests and 7844 assertions,
+The 19 December 2026 Docker Compose gate passed with 900 tests and 7849 assertions,
 no failures, errors or skipped tests, and 301 PHP files with zero rule violations.
-Executable line coverage is 96.04% (4928/5131), rounded from Clover.
-The local HTML report is `../coverage/run-gsv19cards2/html/index.html`.
+Executable line coverage is 96.05% (4933/5136), rounded from Clover.
+The local HTML report is `../coverage/run-gss19cardsfinal/html/index.html`.
 
 The gate includes the 200-hand persistence test and CLI checks across separate
 processes. See the [performance report](reports/PERFORMANCE.md) for local
