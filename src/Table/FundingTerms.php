@@ -32,11 +32,16 @@ final readonly class FundingTerms
         if ($amount === null && $this->stackPolicy === 'fixed_stack') {
             return $this->buyIn;
         }
-        if ($amount === null || $amount < $this->buyIn || $amount > $this->maximumBuyIn) {
+        if ($amount === null || !$this->accepts($amount)) {
             throw new InvalidArgumentException('Choose a buy-in within the table interval.');
         }
 
         return $amount;
+    }
+
+    public function accepts(int $amount): bool
+    {
+        return $amount >= $this->buyIn && $amount <= $this->maximumBuyIn;
     }
 
     public function toArray(): array

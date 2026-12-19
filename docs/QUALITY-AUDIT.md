@@ -38,10 +38,10 @@ CI publishes the per-class HTML and Clover reports for inspection.
 
 ## Measured result
 
-The 19 December 2026 Docker Compose gate passed with 893 tests and 7810 assertions,
+The 19 December 2026 Docker Compose gate passed with 899 tests and 7844 assertions,
 no failures, errors or skipped tests, and 301 PHP files with zero rule violations.
-Executable line coverage is 96.06% (4923/5125), rounded from Clover.
-The local HTML report is `../coverage/run-gsr19cards2/html/index.html`.
+Executable line coverage is 96.04% (4928/5131), rounded from Clover.
+The local HTML report is `../coverage/run-gsv19cards2/html/index.html`.
 
 The gate includes the 200-hand persistence test and CLI checks across separate
 processes. See the [performance report](reports/PERFORMANCE.md) for local
@@ -103,3 +103,13 @@ the reservation deadline. A disconnected seat cannot leave until it reconnects.
 A late reconnect releases the expired seat. `WaitingSeatReleaseTest` covers
 the trusted host operation, including stale revisions and rollback. The host
 owns room admission decisions and supplies the ineligible participants.
+
+## Readiness after funding or access changes
+
+The local tree based on `27a77c8` uses the same funding interval for command
+validation and waiting actions. The optional roster admission callback lets
+a host with external room policy suppress a stale start before maintenance.
+The integration suite compares the service view, placement and action list
+across the eight profiles. The HTTP suite checks both a raised minimum and
+a blocked participant. A displayed action is a preview. Always revalidate
+access, deadlines, controller and revisions at command time.

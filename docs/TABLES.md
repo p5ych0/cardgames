@@ -41,9 +41,12 @@ final stack is not the winner. Structured views expose initial stacks and net
 values. Falling below the admission minimum during a match does not remove a
 participant. Zero final returns remain in settlement.
 
-Changing waiting terms releases holds and requires renewed consent. An individual
-contribution outside a new interval requires leaving and choosing again; it is
-never silently clamped. Conflicting stack options are rejected.
+Changing waiting terms releases holds and requires renewed consent. For example,
+raising the minimum from 400 to 500 preserves a player's 400-chip choice for
+display and leaves `leave` available. The projection omits `ready` until the
+player leaves and joins with a valid amount. Both endpoints of the new interval
+are inclusive. The command rechecks the contribution before creating a hold.
+Conflicting stack options are rejected.
 `continuous_table` is deliberately unavailable. Competitive
 and profile-reserved tables permit only the secure uniform catalog; mandatory
 dealing options are enforced on creation and restoration.
@@ -73,6 +76,14 @@ and clears all confirmations. Only a remaining participant's next explicit
 `ready` reserves the new contribution. Start
 requires every participant's consent, a permitted actual roster, current holds,
 and the owner or the configured unanimous-start system policy.
+
+A host can pass a request-scoped, read-only `canStart` closure to `TableService`.
+It receives the current `Table` and returns a boolean. Use it to check admission
+outside the engine, such as current permissions for every participant.
+The projection calls it for an otherwise startable roster. Execution calls it
+again inside the transaction. The host acquires the relevant placement and
+participant locks before issuing the command. Preserve the same callback when
+constructing a separate `TableProjection` for that host.
 
 Waiting deadlines are exclusive. For a 600-second reservation made at time T,
 an otherwise eligible roster can start at T+599. At T+600 and later the view

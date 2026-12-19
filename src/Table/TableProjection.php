@@ -4,13 +4,15 @@ declare(strict_types=1);
 
 namespace P5ych0\CardGames\Table;
 
+use Closure;
 use P5ych0\CardGames\Game\GameView;
 use P5ych0\CardGames\Game\RoundProgress;
 use P5ych0\CardGames\Runtime\Clock;
 
 final readonly class TableProjection
 {
-    public function __construct(private Clock $clock)
+    /** @param null|Closure(Table):bool $canStart External admission for a hosted roster. */
+    public function __construct(private Clock $clock, private ?Closure $canStart = null)
     {
     }
 
@@ -50,7 +52,7 @@ final readonly class TableProjection
             }
             if ($seat !== null && $seat->disconnectedUntil === null) {
                 $actions[] = 'leave';
-                if ($seat->waitingExpiry($now) === null) {
+                if ($seat->waitingExpiry($now) === null && $table->config()->funding->accepts($seat->buyIn)) {
                     $actions[] = $seat->ready ? 'unready' : 'ready';
                 }
             }
@@ -82,6 +84,12 @@ final readonly class TableProjection
             return false;
         }
 
-        return array_filter($table->seats(), static fn (Seat $seat): bool => !$seat->ready || $seat->waitingExpiry($now) !== null) === [];
+        foreach ($table->seats() as $seat) {
+            if (!$seat->ready || $seat->waitingExpiry($now) !== null || !$table->config()->funding->accepts($seat->buyIn)) {
+                return false;
+            }
+        }
+
+        return $this->canStart === null || ($this->canStart)($table);
     }
 }

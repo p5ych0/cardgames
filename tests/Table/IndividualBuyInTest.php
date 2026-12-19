@@ -48,6 +48,40 @@ final class IndividualBuyInTest extends TestCase
             $s->funds->available[$s->owner->playerId]]);
     }
 
+    public static function changedTerms(): array
+    {
+        return [[400, false], [499, false], [500, true], [800, true], [801, false], [1000, false]];
+    }
+
+    #[DataProvider('changedTerms')]
+    public function testReadyMatchesTheNewIntervalAfterAConfigurationChange(int $choice, bool $valid): void
+    {
+        $s = new TableScenario();
+        $table = $s->create(config: $this->config());
+        $join = ['seat' => 1, 'invite' => null, 'buy_in' => $choice];
+        $table = $s->send($table, $s->alice, TableOperation::Join, $join);
+        $table = $s->send($table, $s->alice, TableOperation::Ready);
+        $terms = new FundingTerms(TableMode::ProfileReserved, 500, 'individual_buy_in', 800);
+        $s->service->configure($table->id, $table->revision, $s->owner, new TableConfig('holdem', [2, 3], $terms));
+        $view = $s->service->view($table->id, $s->alice);
+        self::assertSame($valid, in_array('ready', $view->actions, true));
+        self::assertContains('leave', $view->actions);
+        self::assertSame([], $s->funds->holds);
+        if (!$valid) {
+            try {
+                $s->send($view, $s->alice, TableOperation::Ready);
+                self::fail('The old contribution was outside the current interval.');
+            } catch (InvalidArgumentException) {
+                self::assertSame([], $s->funds->holds);
+            }
+            $view = $s->send($view, $s->alice, TableOperation::Leave);
+            $join['buy_in'] = 500;
+            $view = $s->send($view, $s->alice, TableOperation::Join, $join);
+        }
+        self::assertTrue($s->send($view, $s->alice, TableOperation::Ready)->seats[0]['ready']);
+        self::assertCount(1, $s->funds->holds);
+    }
+
     public static function invalidAmounts(): array
     {
         return [[399], [1001], [null]];

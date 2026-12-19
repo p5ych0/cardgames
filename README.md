@@ -249,6 +249,8 @@ fixed for one session; models may track active/eliminated roles within it.
 `TableService` adds persistent seats, readiness, controller replacement, frozen
 match rosters, separate hand consent and exact settlement. Holdem supports fixed
 or individual contributions; practice and score-only play do not touch wallets.
+After a terms change, the table offers readiness only for an admissible choice.
+Hosts can supply a roster check for start previews and execution.
 See [the table API and CLI](docs/TABLES.md), [worker ownership](docs/OCTANE.md),
 the [local performance and shuffle results](docs/reports/PERFORMANCE.md) and
 the [18 December cross-project report](docs/LOBBY-PLAYER-VERIFICATION.md).
@@ -275,10 +277,10 @@ and a process timeout of 1800 seconds.
 
 | Check | Result |
 | --- | --- |
-| PHPUnit | 893 tests, 7810 assertions |
+| PHPUnit | 899 tests, 7844 assertions |
 | Failures / errors / skipped | 0 / 0 / 0 |
 | Backend rules | 301 PHP files, 0 violations |
-| Line coverage | 96.06% (4923/5125), rounded from Clover |
+| Line coverage | 96.04% (4928/5131), rounded from Clover |
 
 Both commands run through Docker Compose without modifying the source tree or
 installing host dependencies. Checks include platform and Composer validation,
