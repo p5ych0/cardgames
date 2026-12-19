@@ -29,11 +29,11 @@ final readonly class TableCodec
     public function seat(array $value): Seat
     {
         Validate::keys($value, ['number', 'player_id', 'display_name', 'controller_id', 'participation_id', 'buy_in',
-            'reservation', 'ready', 'consent', 'disconnected_until', 'leave_after']);
+            'reservation', 'ready', 'consent', 'disconnected_until', 'leave_after', 'confirmation_until']);
 
         return new Seat($value['number'], $value['player_id'], $value['display_name'], $value['controller_id'],
             $value['participation_id'], $value['buy_in'], $this->funding->reservation($value['reservation']),
-            $value['ready'], $value['consent'], $value['disconnected_until'], $value['leave_after']);
+            $value['ready'], $value['consent'], $value['disconnected_until'], $value['leave_after'], $value['confirmation_until']);
     }
 
     public function match(array $value): TableMatch

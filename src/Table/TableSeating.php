@@ -72,7 +72,9 @@ final readonly class TableSeating
         foreach ($table->seats() as $seat) {
             $this->funding->release($seat, 'terms-changed');
             $amount = $config->funding->stackPolicy === 'fixed_stack' ? $config->funding->buyIn : $seat->buyIn;
-            $table->replace($seat->funding($amount, null));
+            $deadline = $config->funding->mode === TableMode::ProfileReserved
+                ? min($seat->confirmationUntil ?? PHP_INT_MAX, $this->clock->now() + $config->reservationSeconds) : null;
+            $table->replace($seat->funding($amount, null, $deadline));
         }
         $table->configure($config);
     }

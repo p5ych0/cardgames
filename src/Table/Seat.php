@@ -22,6 +22,7 @@ final readonly class Seat
         public ?string $consent = null,
         public ?int $disconnectedUntil = null,
         public bool $leaveAfter = false,
+        public ?int $confirmationUntil = null,
     ) {
         HouseAccount::requirePersonal($playerId);
         Identifiers::require($controllerId);
@@ -30,6 +31,7 @@ final readonly class Seat
         FundingAmount::wholeChips($buyIn);
         if ($number < 1 || $number > 1000 || ($ready && ($consent === null || $disconnectedUntil !== null))
             || ($disconnectedUntil !== null && $disconnectedUntil < 1)
+            || ($confirmationUntil !== null && ($confirmationUntil < 1 || $reservation !== null || $ready))
         ) {
             throw new InvalidArgumentException('Invalid seat number, readiness or disconnect deadline.');
         }
@@ -51,7 +53,7 @@ final readonly class Seat
     public function confirmation(bool $ready, ?string $consent): self
     {
         return new self($this->number, $this->playerId, $this->displayName, $this->controllerId, $this->participationId,
-            $this->buyIn, $this->reservation, $ready, $consent, $this->disconnectedUntil, $this->leaveAfter);
+            $this->buyIn, $this->reservation, $ready, $consent, $this->disconnectedUntil, $this->leaveAfter, $this->confirmationUntil);
     }
 
     public function disconnectExpired(int $now): bool
@@ -61,29 +63,30 @@ final readonly class Seat
 
     public function waitingExpiry(int $now): ?string
     {
-        if ($this->reservation !== null && $this->reservation->request->expiresAt <= $now) {
+        if (($this->confirmationUntil !== null && $this->confirmationUntil <= $now)
+            || ($this->reservation !== null && $this->reservation->request->expiresAt <= $now)) {
             return 'expired';
         }
 
         return $this->disconnectExpired($now) ? 'disconnect_timeout' : null;
     }
 
-    public function funding(int $buyIn, ?PlayReservation $reservation): self
+    public function funding(int $buyIn, ?PlayReservation $reservation, ?int $confirmationUntil = null): self
     {
         return new self($this->number, $this->playerId, $this->displayName, $this->controllerId, $this->participationId,
-            $buyIn, $reservation, false, null, $this->disconnectedUntil, $this->leaveAfter);
+            $buyIn, $reservation, false, null, $this->disconnectedUntil, $this->leaveAfter, $confirmationUntil);
     }
 
     public function connection(string $controllerId, ?int $deadline): self
     {
         return new self($this->number, $this->playerId, $this->displayName, $controllerId, $this->participationId,
-            $this->buyIn, $this->reservation, false, null, $deadline, $this->leaveAfter);
+            $this->buyIn, $this->reservation, false, null, $deadline, $this->leaveAfter, $this->confirmationUntil);
     }
 
     public function departing(): self
     {
         return new self($this->number, $this->playerId, $this->displayName, $this->controllerId, $this->participationId,
-            $this->buyIn, $this->reservation, false, null, $this->disconnectedUntil, true);
+            $this->buyIn, $this->reservation, false, null, $this->disconnectedUntil, true, $this->confirmationUntil);
     }
 
     public function toArray(): array
@@ -91,6 +94,7 @@ final readonly class Seat
         return ['number' => $this->number, 'player_id' => $this->playerId, 'display_name' => $this->displayName,
             'controller_id' => $this->controllerId, 'participation_id' => $this->participationId, 'buy_in' => $this->buyIn,
             'reservation' => $this->reservation === null ? null : ['request' => $this->reservation->request->toArray(), 'match_id' => $this->reservation->matchId],
-            'ready' => $this->ready, 'consent' => $this->consent, 'disconnected_until' => $this->disconnectedUntil, 'leave_after' => $this->leaveAfter];
+            'ready' => $this->ready, 'consent' => $this->consent, 'disconnected_until' => $this->disconnectedUntil, 'leave_after' => $this->leaveAfter,
+            'confirmation_until' => $this->confirmationUntil];
     }
 }
