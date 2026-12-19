@@ -80,6 +80,23 @@ final readonly class TableSeating
     {
         $seat = $table->seat($actor->playerId) ?? throw new DomainException('No seat belongs to this player.');
         $seat->requireController($actor);
+        $this->disconnectSeat($table, $seat);
+    }
+
+    public function disconnectParticipant(Table $table, TableActor $system, string $playerId): void
+    {
+        if (!$system->isSystem() || !in_array($table->status(), [TableStatus::Running, TableStatus::Paused], true)) {
+            throw new DomainException('Only the system may disconnect an active participant.');
+        }
+        $seat = $table->seat($playerId) ?? throw new DomainException('This player is not participating.');
+        if ($seat->disconnectedUntil !== null) {
+            throw new DomainException('This participant is already disconnected.');
+        }
+        $this->disconnectSeat($table, $seat);
+    }
+
+    private function disconnectSeat(Table $table, Seat $seat): void
+    {
         $table->replace($seat->connection($seat->controllerId, $this->clock->now() + $table->config()->disconnectSeconds));
         $table->match()?->resetReady($seat->playerId);
     }
@@ -87,6 +104,9 @@ final readonly class TableSeating
     public function reconnect(Table $table, TableActor $actor): void
     {
         $seat = $table->seat($actor->playerId) ?? throw new DomainException('Only the verified seat owner may reconnect.');
+        if ($this->expireWaitingSeat($table, $seat, $this->clock->now())) {
+            return;
+        }
         $table->replace($seat->connection($actor->controllerId, null));
         $table->match()?->resetReady($seat->playerId);
         if ($table->status() === TableStatus::Paused && array_filter($table->seats(),
@@ -98,15 +118,25 @@ final readonly class TableSeating
 
     public function expire(Table $table): void
     {
+        $now = $this->clock->now();
         foreach ($table->seats() as $seat) {
-            $disconnect = $seat->disconnectedUntil !== null && $seat->disconnectedUntil <= $this->clock->now();
-            $hold = $seat->reservation !== null && $seat->reservation->matchId === null
-                && $seat->reservation->request->expiresAt <= $this->clock->now();
-            if ($table->match() === null && ($disconnect || $hold)) {
-                $this->funding->release($seat, 'expired');
-                $table->remove($seat);
-            }
+            $this->expireWaitingSeat($table, $seat, $now);
         }
+    }
+
+    private function expireWaitingSeat(Table $table, Seat $seat, int $now): bool
+    {
+        if ($table->status() !== TableStatus::Waiting) {
+            return false;
+        }
+        $reason = $seat->waitingExpiry($now);
+        if ($reason === null) {
+            return false;
+        }
+        $this->funding->release($seat, $reason);
+        $table->remove($seat);
+
+        return true;
     }
 
     public function close(Table $table): void

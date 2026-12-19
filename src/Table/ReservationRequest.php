@@ -17,7 +17,8 @@ final readonly class ReservationRequest
         public FundingAmount $amount,
         public int $expiresAt,
     ) {
-        foreach ([$id, $playerId, $tableId, $participationId, $seatId] as $value) {
+        HouseAccount::requireRole($playerId, $seatId === 'house');
+        foreach ([$id, $tableId, $participationId, $seatId] as $value) {
             Identifiers::require($value);
         }
         if ($amount->units < 1 || $expiresAt < 1) {

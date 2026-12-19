@@ -54,8 +54,9 @@ final class BankingState
         State::integer($state['hand_index'], 0, ($game->setup->options['max-split-hands'] ?? 1) - 1);
         $order = $blackjack ? $ids : array_values(array_filter(Seats::after($ids, $state['banker']), static fn (string $id): bool => $id !== $state['banker']));
         State::require($state['order'] === $order);
-        State::subset($state['pending'], $order);
-        State::require($state['pending'] === array_values(array_intersect($order, $state['pending'])));
+        if (in_array($state['phase'], ['player', 'bank', 'between', 'finished'], true)) {
+            State::require($state['pending'] === []);
+        }
         $chips = new ChipLedger($state['chips']);
         Validate::keys($state['chips'], array_keys($initial['chips']));
         State::require($chips->total() === array_sum($initial['chips']));
@@ -137,20 +138,38 @@ final class BankingState
         }
     }
 
+    public static function bettors(array $state): array
+    {
+        return array_values(array_filter($state['order'], static fn (string $id): bool => $state['hands'][$id] !== []));
+    }
+
+    private static function pending(TwentyOneGame $game, array $record): void
+    {
+        $state = $game->state;
+        $insurance = $state['phase'] === 'insurance';
+        $order = $insurance ? self::bettors($state) : $state['order'];
+        $position = array_search($state['actor'], $order, true);
+        State::require($position !== false && $state['pending'] === array_slice($order, $position));
+        State::require($state['hand_index'] === 0);
+        if ($insurance) {
+            State::require($state['blackjack'] && $game->setup->options['insurance']
+                && substr($record['dealer'][0], 1) === 'A');
+            State::require(array_intersect($state['pending'], array_keys($state['insurance'])) === []);
+
+            return;
+        }
+        State::require((new BankingMoney($game))->maximum($state['actor']) >= $game->setup->options['min-bet']);
+        foreach ($state['pending'] as $id) {
+            State::require($state['hands'][$id] === []);
+        }
+    }
+
     private static function actor(TwentyOneGame $game, array $record): void
     {
         $state = $game->state;
-        $blackjack = $state['blackjack'];
         $order = $state['order'];
         if (in_array($state['phase'], ['betting', 'insurance'], true)) {
-            State::require($state['pending'] !== [] && $state['actor'] === $state['pending'][0]);
-            if ($state['phase'] === 'insurance') {
-                State::require($blackjack && $game->setup->options['insurance'] && substr($record['dealer'][0], 1) === 'A');
-            } else {
-                foreach ($state['pending'] as $id) {
-                    State::require($state['hands'][$id] === []);
-                }
-            }
+            self::pending($game, $record);
         } elseif ($state['phase'] === 'player') {
             $ready = [];
             foreach ($order as $id) {
@@ -160,7 +179,7 @@ final class BankingState
                     }
                 }
             }
-            State::require($state['pending'] === [] && ($ready[0] ?? null) === [$state['actor'], $state['hand_index']]);
+            State::require(($ready[0] ?? null) === [$state['actor'], $state['hand_index']]);
         } elseif ($state['phase'] === 'bank') {
             State::require($state['actor'] === $state['banker']);
             foreach ($state['hands'] as $hands) {

@@ -6,11 +6,12 @@ namespace P5ych0\CardGames\Table;
 
 use Closure;
 use DomainException;
+use InvalidArgumentException;
 use OutOfBoundsException;
 use P5ych0\CardGames\Storage\PrivateDocuments;
 
 /** Local synchronous store. One private atomic document owns tables and sessions. */
-final class FileTableStore implements TableStore, TableTransaction
+final class FileTableStore implements TableStore, TableTransaction, TableScan
 {
     private readonly PrivateDocuments $documents;
     private readonly MemoryTransaction $unit;
@@ -22,12 +23,12 @@ final class FileTableStore implements TableStore, TableTransaction
         $this->unit = new MemoryTransaction();
         $this->working = new MemoryTableStore($codec, $this->unit);
         try {
-            $this->documents->load('tables');
+            $this->read();
         } catch (OutOfBoundsException) {
             try {
-                $this->documents->create('tables', []);
+                $this->documents->create('tables', ['tables' => []]);
             } catch (DomainException) {
-                $this->documents->load('tables');
+                $this->read();
             }
         }
     }
@@ -50,10 +51,10 @@ final class FileTableStore implements TableStore, TableTransaction
         }
         $result = null;
         $this->documents->update('tables', function (array $checkpoint) use ($operation, &$result): array {
-            $this->working->rollback($checkpoint);
+            $this->working->rollback($this->catalogue($checkpoint));
             $result = $this->unit->run($operation);
 
-            return $this->working->capture();
+            return ['tables' => $this->working->capture()];
         });
 
         return $result;
@@ -63,7 +64,29 @@ final class FileTableStore implements TableStore, TableTransaction
     {
         $this->unit->requireOwner();
 
-        return $this->active() ? $this->working->ids() : array_map('strval', array_keys($this->documents->load('tables')));
+        return $this->active() ? $this->working->ids() : array_map('strval', array_keys($this->read()));
+    }
+
+    public function tables(): iterable
+    {
+        $this->requireCommittedScan();
+
+        return $this->committedTables();
+    }
+
+    private function committedTables(): iterable
+    {
+        $this->requireCommittedScan();
+        foreach ($this->read() as $snapshot) {
+            yield $this->codec->decode($snapshot);
+        }
+    }
+
+    private function requireCommittedScan(): void
+    {
+        if ($this->active()) {
+            throw new DomainException('A catalogue iterator cannot expose an open file transaction.');
+        }
     }
 
     public function find(string $id): Table
@@ -73,7 +96,26 @@ final class FileTableStore implements TableStore, TableTransaction
             return $this->working->find($id);
         }
 
-        return $this->codec->decode($this->documents->load('tables')[$id] ?? throw new OutOfBoundsException('Unknown table.'));
+        return $this->codec->decode($this->read()[$id] ?? throw new OutOfBoundsException('Unknown table.'));
+    }
+
+    private function read(): array
+    {
+        return $this->catalogue($this->documents->load('tables'));
+    }
+
+    private function catalogue(array $document): array
+    {
+        if (array_keys($document) !== ['tables'] || !is_array($document['tables'])) {
+            throw new InvalidArgumentException('Expected a table catalogue.');
+        }
+        foreach ($document['tables'] as $id => $snapshot) {
+            if (!is_array($snapshot) || ($snapshot['id'] ?? null) !== (string) $id) {
+                throw new InvalidArgumentException('The table key and snapshot identity must agree.');
+            }
+        }
+
+        return $document['tables'];
     }
 
     public function insert(Table $table): void

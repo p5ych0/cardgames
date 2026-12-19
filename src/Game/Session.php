@@ -117,6 +117,11 @@ final class Session
         });
     }
 
+    public function supportsCancellation(): bool
+    {
+        return $this->game instanceof HandlesCancellation;
+    }
+
     public function cancel(): bool
     {
         return $this->applyPolicy(static function (Game $game): bool {
@@ -173,6 +178,6 @@ final class Session
             return false;
         }
 
-        return $copy instanceof RefundableBeforePlay ? $copy->canRefundOriginalContributions() : $this->revision === 0;
+        return $copy instanceof RefundableBeforePlay && $copy->canRefundOriginalContributions();
     }
 }

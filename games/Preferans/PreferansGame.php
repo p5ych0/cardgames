@@ -19,8 +19,7 @@ final class PreferansGame extends CardGame implements RefundableBeforePlay
 {
     public function canRefundOriginalContributions(): bool
     {
-        return $this->state['hand'] === 1 && $this->state['bids'] === [] && $this->state['votes'] === []
-            && in_array($this->state['phase'], ['shuffle', 'cut', 'deal', 'auction'], true);
+        return $this->state['hand'] === 1 && in_array($this->state['phase'], ['shuffle', 'cut', 'deal'], true);
     }
 
     public function __construct(

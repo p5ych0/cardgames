@@ -1,4 +1,74 @@
-# History and shuffle measurements
+# Table, history and shuffle measurements
+
+## Local table list, 19 December 2026
+
+`php scripts/benchmark-tables.php` measures five complete public listings of
+waiting Trainer tables in the synchronous file store. Each listing checks
+the count and order of the IDs. The same script ran on revision `6cdd579`
+and the revised store under PHP 8.5.11 in Docker Compose.
+
+| Tables | Document loads per list, before / after | Before median (range), ms | Final median (range), ms |
+| --- | --- | --- | --- |
+| 100 | 101 / 1 | 199.18 (146.26-206.82) | 13.26 (12.43-13.62) |
+| 1000 | 1001 / 1 | 21751.09 (14042.89-27508.79) | 124.74 (118.46-131.47) |
+
+Two earlier five-sample runs of the single-read implementation measured
+medians of 23.40 and 11.82 ms at 100 tables, and 166.15 and 161.03 ms at
+1000 tables. The final run includes the restriction to committed scans.
+
+The old traversal read the ID list and then reloaded the full file for each
+ID. `FileTableStore::tables()` decodes each table from the same catalogue
+snapshot. The file lock ends before projection. These timings include local
+deserialisation and projection on a shared machine. The load counts follow
+from the traversal and describe logical document reads, independent of the
+filesystem cache. HTTP, PostgreSQL and games in progress have different costs.
+
+For an active table, a separate probe alternated seven pairs of PHP processes
+using `TableScenario::start()` with the default two-player practice Holdem
+setup and the memory store. Each process warmed up the participant view and
+then called `TableService::view($table->id, $scenario->alice)->toArray()` 100
+times before the first move. Every projection matched the participant's initial
+view and the checkpoint remained unchanged. Reusing the round in that view
+and checking next-round consent only for a proposed `next` action cut median
+CPU time per batch from 603.83 to 485.86 ms. Median elapsed time went from
+723.13 to 599.59 ms. A repeat after strengthening account validation measured
+475.47 to 363.53 ms of CPU time and 482.51 to 366.24 ms of elapsed time.
+These batches include restoration and serialisation. The spread across runs
+reflects changing load on the shared machine.
+
+## Paired PHP shuffle measurements, 19 December 2026
+
+The [paired results](shuffle-benchmark-paired.json) use the actual PHP
+strategies. Each of 675,000 permutations was measured immediately after
+shuffling and then again after a cut of 4 through N-4 cards from a separate
+stream. Seeds 20261218, 20261220 and 20261222 contributed 25,000 trials each
+per size and strategy. The cut stream uses the next integer seed in each case.
+All 27 cut series reproduced the exact counts in the
+[earlier measurements](shuffle-benchmark.json).
+
+The JSON keeps its historical labels. `hindu-current` denotes the older 7
+passes with packets of 1-7. `hindu-candidate` denotes today's `hindu` strategy
+with 35 passes and packets of 1-12. In each column the third measurement
+comes from the actual `uniform` strategy. The same-suit rate compares the
+first and third cards dealt from the end of a suit-ordered pack. Adjacency
+counts pairs that retain their original order and remain neighbours.
+
+| Cards | Stage | Same-suit rate, old / current / uniform | Mean adjacent pairs, old / current / uniform |
+| --- | --- | --- | --- |
+| 32 | uncut | 0.494107 / 0.224227 / 0.228160 | 5.560013 / 1.105320 / 0.967253 |
+| 32 | cut | 0.318000 / 0.225053 / 0.225187 | 5.392947 / 1.101880 / 0.967907 |
+| 36 | uncut | 0.559613 / 0.231640 / 0.228827 | 6.198627 / 1.120547 / 0.968227 |
+| 36 | cut | 0.346080 / 0.228587 / 0.228360 | 6.033533 / 1.115333 / 0.972133 |
+| 52 | uncut | 0.794253 / 0.253107 / 0.238613 | 8.676067 / 1.242027 / 0.976827 |
+| 52 | cut | 0.459587 / 0.243373 / 0.234080 | 8.512600 / 1.233907 / 0.975880 |
+
+The current parameters reduced both absolute errors against the theoretical
+uniform values at all three sizes, with and without the cut. With 52 cards
+even the cut pack retained 1.234 adjacent pairs on average, above the
+uniform expectation of 51/52. Keep `hindu` limited to friendly play.
+Competitive and profile-reserved tables require server-side `uniform`.
+
+## Earlier stages A/B
 
 These before/after measurements were collected at stages A/B. Later typed setup
 and table extensions are covered by the final regression gate, but these timing
@@ -35,11 +105,11 @@ The latency workload repeats the final command of hands 1, 50 and 200 twenty tim
 
 Peak benchmark memory: before 27262976 bytes; session memo 27262976 bytes. Timings are observations on this machine, not latency guarantees.
 
-## Hindu comparison
+### Historical Hindu comparison with a cut
 
 The real PHP strategies used all three specified seeds, 25000 attempts per series and independent continuing cut streams. The selected candidate improved both pooled absolute errors for every deck size. It is not proven uniform; protected tables still require uniform shuffle.
 
-| Cards | Same-suit: current / candidate / uniform reference | Adjacent pairs: current / candidate / reference |
+| Cards | Same suit, old / current / uniform reference | Adjacent pairs, old / current / reference |
 | --- | --- | --- |
 | 32 | 0.318000 / 0.225053 / 0.225806 | 5.392947 / 1.101880 / 0.968750 |
 | 36 | 0.346080 / 0.228587 / 0.228571 | 6.033533 / 1.115333 / 0.972222 |

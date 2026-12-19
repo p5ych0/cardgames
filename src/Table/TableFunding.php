@@ -77,7 +77,7 @@ final readonly class TableFunding
         if ($table->config()->profile !== 'blackjack' || $table->config()->funding->mode !== TableMode::ProfileReserved) {
             return null;
         }
-        $reserve = $this->reserve($table, $table->ownerId, $this->ids->next('house'), 'house', $table->config()->options['bank']);
+        $reserve = $this->reserve($table, HouseAccount::forOwner($table->ownerId), $this->ids->next('house'), 'house', $table->config()->options['bank']);
 
         return $this->activateReservation($reserve, $match);
     }

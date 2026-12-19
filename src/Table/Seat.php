@@ -23,9 +23,9 @@ final readonly class Seat
         public ?int $disconnectedUntil = null,
         public bool $leaveAfter = false,
     ) {
-        foreach ([$playerId, $controllerId, $participationId] as $id) {
-            Identifiers::require($id);
-        }
+        HouseAccount::requirePersonal($playerId);
+        Identifiers::require($controllerId);
+        Identifiers::require($participationId);
         Validate::text($displayName);
         FundingAmount::wholeChips($buyIn);
         if ($number < 1 || $number > 1000 || ($ready && ($consent === null || $disconnectedUntil !== null))
@@ -52,6 +52,20 @@ final readonly class Seat
     {
         return new self($this->number, $this->playerId, $this->displayName, $this->controllerId, $this->participationId,
             $this->buyIn, $this->reservation, $ready, $consent, $this->disconnectedUntil, $this->leaveAfter);
+    }
+
+    public function disconnectExpired(int $now): bool
+    {
+        return $this->disconnectedUntil !== null && $this->disconnectedUntil <= $now;
+    }
+
+    public function waitingExpiry(int $now): ?string
+    {
+        if ($this->reservation !== null && $this->reservation->request->expiresAt <= $now) {
+            return 'expired';
+        }
+
+        return $this->disconnectExpired($now) ? 'disconnect_timeout' : null;
     }
 
     public function funding(int $buyIn, ?PlayReservation $reservation): self

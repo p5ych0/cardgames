@@ -124,7 +124,7 @@ final readonly class BankingPlay
             }
             array_shift($game->state['pending']);
         }
-        $betters = array_values(array_filter($game->state['order'], static fn (string $id): bool => $game->state['hands'][$id] !== []));
+        $betters = BankingState::bettors($game->state);
         if ($betters === []) {
             (new BankingMoney($game))->settle();
 

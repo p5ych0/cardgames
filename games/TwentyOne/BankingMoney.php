@@ -52,7 +52,7 @@ final readonly class BankingMoney
     {
         $game = $this->game;
         $protected = $game->state['phase'] === 'betting'
-            ? (new BankCoverage($game->setup, $game->state['blackjack']))->pendingCover($game->state['chips'], $game->state['pending'], $actor) : 0;
+            ? (new BankCoverage($game->setup, $game->state['blackjack']))->pendingCover($game->state['chips'], $game->state['order'], $actor) : 0;
 
         return max(0, $game->state['chips'][$this->bank()] - $protected);
     }

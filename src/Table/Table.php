@@ -26,7 +26,7 @@ final class Table
         private array $history = [],
     ) {
         Identifiers::require($id);
-        Identifiers::require($ownerId);
+        HouseAccount::requirePersonal($ownerId);
         $this->roster = new SeatRoster($seats);
         if ($revision < 0 || ($match !== null && ($match->context->tableId !== $id || $match->config->toArray() !== $config->toArray()))
             || (in_array($status, [TableStatus::Running, TableStatus::Paused, TableStatus::Settling], true) !== ($match !== null))
@@ -74,6 +74,21 @@ final class Table
     public function settlement(): ?SettlementPlan
     {
         return $this->settlement;
+    }
+
+    public function expiryDue(int $now): bool
+    {
+        foreach ($this->seats() as $seat) {
+            if ($this->status === TableStatus::Waiting && $seat->waitingExpiry($now) !== null) {
+                return true;
+            }
+            if ($this->status === TableStatus::Running && $seat->disconnectExpired($now)
+                && !$this->match->timeoutProcessed($seat->playerId, $seat->disconnectedUntil)) {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     public function history(): array

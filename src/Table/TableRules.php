@@ -31,9 +31,6 @@ final readonly class TableRules
         $options = $this->options($config, $chipGame);
         $registry = $this->registry($config);
         [$counts, $normalized, $warnings] = $this->rosters($registry, $config, $options);
-        if ($config->profile === 'durak') {
-            unset($normalized['transfer-first']);
-        }
         if ($config->profile === 'holdem' && $normalized['ante'] >= $config->funding->buyIn) {
             $warnings[] = 'The ante exhausts the initial stack and may cause automatic all-in settlement.';
         }
@@ -44,9 +41,6 @@ final readonly class TableRules
     private function options(TableConfig $config, bool $chipGame): array
     {
         $options = $config->options;
-        if ($config->profile === 'durak' && array_key_exists('transfer-first', $options)) {
-            throw new InvalidArgumentException('options.transfer-first belongs only to durak-transfer tables.');
-        }
         if ($chipGame) {
             $individual = $config->funding->stackPolicy === 'individual_buy_in';
             if ($individual && array_key_exists('stack', $options)) {

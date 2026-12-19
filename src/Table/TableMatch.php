@@ -99,12 +99,17 @@ final class TableMatch
         }
     }
 
+    public function timeoutProcessed(string $playerId, int $deadline): bool
+    {
+        return ($this->timeouts[$this->roster->local($playerId)] ?? null) === $deadline;
+    }
+
     public function timeout(string $playerId, int $deadline): bool
     {
-        $local = $this->roster->local($playerId);
-        if (($this->timeouts[$local] ?? null) === $deadline) {
+        if ($this->timeoutProcessed($playerId, $deadline)) {
             return true;
         }
+        $local = $this->roster->local($playerId);
         if (!$this->session->timeout($local, $deadline)) {
             return false;
         }
@@ -112,6 +117,14 @@ final class TableMatch
         $this->readyNext = [];
 
         return true;
+    }
+
+    public function allowsCancellation(string $ownerId): bool
+    {
+        return !$this->config->protectedPlay()
+            || !in_array($ownerId, array_column($this->roster->seats, 'playerId'), true)
+            || $this->session->supportsCancellation()
+            || !$this->gameplayStarted();
     }
 
     public function cancel(): bool

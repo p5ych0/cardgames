@@ -18,6 +18,7 @@ use P5ych0\CardGames\Game\GameResult;
 use P5ych0\CardGames\Game\GameSetup;
 use P5ych0\CardGames\Game\GameStatus;
 use P5ych0\CardGames\Game\GameView;
+use P5ych0\CardGames\Game\RefundableBeforePlay;
 use P5ych0\CardGames\Game\Score;
 use P5ych0\CardGames\Game\ScoreValue;
 use P5ych0\CardGames\Game\Viewer;
@@ -25,7 +26,7 @@ use P5ych0\CardGames\Runtime\GameServices;
 use P5ych0\CardGames\Runtime\StreamShuffle;
 use P5ych0\CardGames\Support\Validate;
 
-final class TrainerGame implements Game
+final class TrainerGame implements Game, RefundableBeforePlay
 {
     private function __construct(
         private readonly GameSetup $setup,
@@ -44,6 +45,11 @@ final class TrainerGame implements Game
         $deal->reserve(2);
 
         return new self($setup, $services, $deal);
+    }
+
+    public function canRefundOriginalContributions(): bool
+    {
+        return !$this->aborted && $this->handNumber === 1 && $this->deal->hand(0) === [];
     }
 
     public function act(GameCommand $command): void

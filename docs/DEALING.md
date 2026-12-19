@@ -43,6 +43,8 @@ Built-in IDs are `uniform`, `riffle`, `overhand` and `hindu`. Riffle and overhan
 seven passes. Hindu uses 35 passes with packets of 1-12 cards. Their random source is the
 session's saved stream through `StreamEngine`; the descriptions do not imply
 that these algorithms have identical statistical properties.
+The [PHP comparison with and without a cut](reports/PERFORMANCE.md) found
+more surviving adjacent pairs for Hindu than for uniform at every pack size.
 
 Table-specific catalogs take an immutable, nonempty allow-list. Competitive tables
 and tables reserving profile funds allow only `uniform`, use server-created secure

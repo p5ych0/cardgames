@@ -13,7 +13,7 @@ final readonly class ParticipantScore
     /** @param array<string, ScoreValue> $components */
     public function __construct(public string $playerId, public string $scope, public array $components)
     {
-        Identifiers::require($playerId);
+        HouseAccount::requirePersonal($playerId);
         Validate::id($scope);
         foreach ($components as $name => $value) {
             if (!is_string($name) || !$value instanceof ScoreValue) {

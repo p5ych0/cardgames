@@ -6,11 +6,14 @@ namespace P5ych0\CardGames\Tests\Table;
 
 use DomainException;
 use P5ych0\CardGames\Table\FundingTerms;
+use P5ych0\CardGames\Table\SeatReleased;
 use P5ych0\CardGames\Table\TableActor;
+use P5ych0\CardGames\Table\TableCommand;
 use P5ych0\CardGames\Table\TableConfig;
 use P5ych0\CardGames\Table\TableMode;
 use P5ych0\CardGames\Table\TableOperation;
 use P5ych0\CardGames\Table\TableVisibility;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 
 final class TablePrivacyTest extends TestCase
@@ -36,6 +39,38 @@ final class TablePrivacyTest extends TestCase
         $scenario->clock->time += 20;
         $this->expectException(DomainException::class);
         $scenario->send($grant->table, $scenario->alice, TableOperation::Join, ['seat' => 1, 'invite' => $grant->token]);
+    }
+
+    public static function privateDepartures(): iterable
+    {
+        yield 'late replacement controller' => [TableOperation::Reconnect];
+        yield 'voluntary departure' => [TableOperation::Leave];
+    }
+
+    #[DataProvider('privateDepartures')]
+    public function testRemovalWithoutCurrentInvitationReturnsOnlyAReleaseReceipt(TableOperation $operation): void
+    {
+        $s = new TableScenario();
+        $config = new TableConfig('holdem', [2], new FundingTerms(TableMode::ProfileReserved, 600), visibility: TableVisibility::Private);
+        $table = $s->create(config: $config);
+        $table = $s->send($table, $s->owner, TableOperation::Join, ['seat' => 1, 'invite' => null]);
+        $grant = $s->service->invite($table->id, $table->revision, $s->owner, $s->alice->playerId, $s->clock->now() + 120);
+        $table = $s->send($grant->table, $s->alice, TableOperation::Join, ['seat' => 2, 'invite' => $grant->token]);
+        $actor = $s->alice;
+        if ($operation === TableOperation::Reconnect) {
+            $table = $s->send($table, $actor, TableOperation::Disconnect);
+            $actor = TableActor::authenticated($actor->playerId, 'new-controller', 'Alice');
+        }
+        $s->clock->time += 120;
+        $receipt = $s->service->execute(new TableCommand($table->id, $table->revision, $operation), $actor);
+        self::assertSame(['id' => $table->id, 'revision' => $table->revision + 1, 'seat_released' => true], $receipt->toArray());
+        self::assertInstanceOf(SeatReleased::class, $receipt);
+        self::assertSame(3000, $s->funds->available[$s->alice->playerId]);
+        self::assertSame([$s->owner->playerId], array_column($s->store->find($table->id)->seats(), 'playerId'));
+        self::assertCount(1, $s->funds->holds);
+        self::assertSame([], $s->service->list($actor));
+        $this->expectException(DomainException::class);
+        $s->service->view($table->id, $actor);
     }
 
     public function testViewsAreNonMutatingAndDoNotContainPrivateSessionOrFinancialReferences(): void

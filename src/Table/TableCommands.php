@@ -24,10 +24,20 @@ final readonly class TableCommands
             TableOperation::Act => $this->lifecycle->act($table, $actor, $args['session_id'], $args['session_revision'], $args['action'], $args['arguments']),
             TableOperation::ReadyNext => $this->readyNext($table, $actor, $args),
             TableOperation::Disconnect => $this->seating->disconnect($table, $actor),
-            TableOperation::Reconnect => $this->seating->reconnect($table, $actor),
+            TableOperation::Reconnect => $this->reconnect($table, $actor),
             TableOperation::Expire, TableOperation::Settle => $this->system($table, $actor, $command->operation),
             TableOperation::Cancel, TableOperation::Close, TableOperation::Revoke => $this->owner($table, $actor, $command),
         };
+    }
+
+    private function reconnect(Table $table, TableActor $actor): void
+    {
+        if ($table->seat($actor->playerId) === null) {
+            throw new DomainException('Only a verified seat owner may reconnect.');
+        }
+        // Apply a due model timeout before clearing the disconnect deadline.
+        $this->lifecycle->expire($table);
+        $this->seating->reconnect($table, $actor);
     }
 
     private function readyNext(Table $table, TableActor $actor, array $args): void

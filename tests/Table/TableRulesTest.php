@@ -45,6 +45,13 @@ final class TableRulesTest extends TestCase
         self::assertSame(0, $trainer->funding->buyIn);
     }
 
+    public function testOrdinaryDurakRejectsTransferOnlyOptionsEvenAtTheirDefault(): void
+    {
+        $config = new TableConfig('durak', [2], new FundingTerms(TableMode::ScoreOnly), ['transfer-first' => true]);
+        $this->expectException(InvalidArgumentException::class);
+        $this->rules()->normalize($config);
+    }
+
     public static function invalidOptions(): array
     {
         return [[['stack' => 999]], [['dealer' => 'players']], [['cut' => true]], [['shuffle' => 'hindu']], [['small-blind' => 10]]];

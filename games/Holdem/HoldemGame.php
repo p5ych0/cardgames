@@ -27,7 +27,7 @@ final class HoldemGame extends CardGame implements ProvidesSettlement, Refundabl
 {
     public function canRefundOriginalContributions(): bool
     {
-        return $this->state['actions'] === [] && $this->state['history'] === [];
+        return $this->state['hand'] === 1 && (new DealFlow($this))->pending();
     }
 
     public function view(Viewer $viewer): GameView

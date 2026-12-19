@@ -37,6 +37,7 @@ final readonly class SettlementPlan
         $initial = new FundingAmount('CHIP', 0);
         $returned = new FundingAmount('CHIP', 0);
         $participants = $reserves = $subjects = [];
+        $banks = 0;
         foreach ($this->entries as $entry) {
             if (!$entry instanceof SettlementEntry || isset($participants[$entry->participationId])
                 || (($this->mode === TableMode::ProfileReserved) !== ($entry->reservationId !== null))
@@ -44,11 +45,12 @@ final readonly class SettlementPlan
             ) {
                 throw new InvalidArgumentException('Duplicate or mismatched settlement participation.');
             }
-            $subject = ($entry->house ? 'house:' : 'player:') . $entry->playerId;
+            $subject = $entry->playerId;
             if (isset($subjects[$subject])) {
-                throw new InvalidArgumentException('A player cannot receive two settlements for the same role.');
+                throw new InvalidArgumentException('A funding account cannot receive two settlements for one match.');
             }
             $subjects[$subject] = true;
+            $banks += (int) $entry->house;
             $participants[$entry->participationId] = true;
             if ($entry->reservationId !== null) {
                 $reserves[$entry->reservationId] = true;
@@ -56,7 +58,14 @@ final readonly class SettlementPlan
             $initial = $initial->plus($entry->initial);
             $returned = $returned->plus($entry->returned);
         }
-        if ($initial->units !== $returned->units || ($this->mode !== TableMode::ScoreOnly && $this->entries === [])) {
+        $requiresBank = $this->match->profile === 'blackjack' && $this->mode !== TableMode::ScoreOnly;
+        if ($banks !== (int) $requiresBank) {
+            throw new InvalidArgumentException('Only a funded Blackjack match requires one house balance.');
+        }
+        if ($this->mode !== TableMode::ScoreOnly && count($this->entries) === $banks) {
+            throw new InvalidArgumentException('A chip settlement requires at least one participant.');
+        }
+        if ($initial->units !== $returned->units) {
             throw new InvalidArgumentException('Final player and house returns must conserve every contributed unit.');
         }
     }

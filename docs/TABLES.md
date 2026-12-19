@@ -48,7 +48,18 @@ never silently clamped. Conflicting stack options are rejected.
 and profile-reserved tables permit only the secure uniform catalog; mandatory
 dealing options are enforced on creation and restoration.
 
-The blackjack organizer reserves the entire configured house bank at start.
+Funded Blackjack reserves the entire configured bank at start from
+`HouseAccount::forOwner($ownerId)`. The host must provision and fund that
+dedicated identity before play. The format is `house:` followed by the 64
+lowercase hexadecimal digits of SHA-256 of the exact owner ID. Reserve this
+namespace for treasury profiles. An authenticated player cannot select it as a
+personal identity. A seated organizer uses a separate personal balance.
+The checkpoint and payout must retain the original bank identity and amount.
+Reservations and settlement entries enforce the account role against the seat.
+Every chip-based Blackjack result requires one bank and at least one player.
+When a table changes profile, restoration still validates the bank against the
+table's immutable owner and the profile recorded for that match.
+The bank receives its actual remaining capital, including any half-chip result.
 Ochko's banker is already a seated participant. Final payments come from typed
 `GameSettlement` balances, not winner or award lists. A persisted pending plan is
 recomputed from the restored game before it can be paid. Settlement closes all
@@ -66,19 +77,39 @@ Game commands carry both table revision and session ID/revision. At Holdem hand
 boundaries, every funded participant confirms `ready-next` for that match and
 completed hand. This does not reserve again. Busted players cannot continue.
 
-Disconnect retains the seat until its deadline. Expiry releases a waiting seat;
-in a running match it invokes the model's optional `HandlesTimeout` policy, or
-pauses and preserves the hand when that capability is absent. Reconnect uses
-verified player identity and replaces the controlling session. The old controller
-cannot read personal responses or act. Active leave records an intent without
-moving chips. Active close drains through settlement and then closes.
+Disconnect reserves a waiting seat for a grace period (default 120 seconds).
+At the deadline, expiry or reconnect removes the seat and releases the hold in
+the same transaction. A live hold uses the release reason `disconnect_timeout`.
+Only a hold that has reached its own deadline (default 600 seconds from
+reservation) uses `expired`. A late reconnect returns a view without that seat
+if the player still has access to the table.
+
+On a private table, check the result type of `TableService::execute()`.
+When a waiting player leaves or reconnects too late and their invitation is
+no longer valid, removal and release still commit. The caller receives a
+`SeatReleased` receipt containing just `id`, `revision` and the
+`seat_released` flag. The owner and anyone with continuing access receive
+the ordinary `TableView`.
+
+During play, expiry and reconnect apply any due `HandlesTimeout` policy before
+controller replacement. Games without a timeout rule pause for recovery. The
+host must verify the new controller's identity. The previous controller loses
+access to personal responses and commands. A trusted host may use
+`TableService::disconnectParticipant` to start the grace period for an active
+seat after an access revocation. The host controls permission to return.
+Active leave records an intent without moving chips. Active close drains
+through settlement and then closes.
 
 `RefundableBeforePlay` is an optional model policy computed from validated state.
-It permits cancellation with original contributions before gameplay, including
-dealing preparation. Without that capability, a custom model may refund only an
-untouched session. After gameplay, optional `HandlesCancellation` rules may
-continue or complete the match. Without them, cancellation pauses and preserves
-the state and funds for recovery. Terminal games always use their actual result.
+Holdem, Durak and Preferans allow cancellation with original contributions
+during preparation of the first deal. Issuing private cards closes this window,
+even at session revision zero. Blackjack and Ochko close it on the first bet
+or sit-out. The trainer allows cancellation before distributing its first
+cards. A model without this capability never triggers an automatic refund,
+even at revision zero. After the refund boundary, `HandlesCancellation` rules may continue or
+complete the match. Without them, a participating owner cannot interrupt
+protected play. Other cancellations pause the match and preserve the state
+and funds for recovery. Terminal games always use their actual result.
 See [custom lifecycle policies](LIFECYCLE-POLICIES.md) for transaction, readiness
 and settlement behavior.
 
@@ -97,6 +128,15 @@ files, nonblocking locks and atomic replacement. It is synchronous local storage
 use the integration database adapter for distributed workers. Do not suspend or
 perform external I/O while a transaction or local lock is held. These tests do
 not constitute an Octane deployment test.
+
+The catalogue stores the ID map under `tables`. IDs such as `storage`, `segments`
+and `tables` have no special meaning in that map. Use a new private directory
+for this format. The adapter rejects flat catalogues. Local listing uses
+`TableScan` to read a single committed snapshot and releases the file lock before
+projecting it. A bulk scan cannot start during a write transaction. The
+transaction owner can still use `TableService::list()` to see its working state
+through the in-memory store. The [benchmark](reports/PERFORMANCE.md) measures
+full listings.
 
 ## Local CLI
 

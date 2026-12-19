@@ -15,7 +15,7 @@ final readonly class TableActor
 
     public static function authenticated(string $playerId, string $controllerId, string $displayName): self
     {
-        Identifiers::require($playerId);
+        HouseAccount::requirePersonal($playerId);
         Identifiers::require($controllerId);
         Validate::text($displayName);
 

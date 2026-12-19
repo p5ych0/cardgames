@@ -51,13 +51,27 @@ final readonly class CheckpointChunks
 
     public function decode(array $manifest): string
     {
-        if (array_keys($manifest) !== ['storage', 'segments'] || $manifest['storage'] !== 'private-segments'
+        $json = '';
+        foreach ($this->entries($manifest) as $entry) {
+            $json .= $this->read($entry);
+        }
+
+        return $json;
+    }
+
+    public function isManifest(array $document): bool
+    {
+        return ($document['storage'] ?? null) === 'private-segments';
+    }
+
+    public function entries(array $manifest): array
+    {
+        if (array_keys($manifest) !== ['storage', 'segments'] || !$this->isManifest($manifest)
             || !is_array($manifest['segments']) || !array_is_list($manifest['segments'])
             || count($manifest['segments']) < 1 || count($manifest['segments']) > self::MAX_CHUNKS
         ) {
             throw new InvalidArgumentException('Invalid checkpoint manifest.');
         }
-        $json = '';
         $seen = [];
         foreach ($manifest['segments'] as $entry) {
             $this->validateEntry($entry);
@@ -65,10 +79,9 @@ final readonly class CheckpointChunks
                 throw new InvalidArgumentException('Repeated checkpoint segment.');
             }
             $seen[$entry['name']] = true;
-            $json .= $this->read($entry);
         }
 
-        return $json;
+        return $manifest['segments'];
     }
 
     private function validateEntry(mixed $entry): void

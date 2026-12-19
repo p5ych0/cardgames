@@ -47,7 +47,9 @@ final readonly class DurakModule implements GameModule
                 new Field('attack-limit', 'Maximum attacks per bout', InputType::Integer, default: 6, minimum: 1, maximum: 6),
                 new Field('first-bout-limit', 'Maximum attacks in the first bout', InputType::Integer, default: 6, minimum: 1, maximum: 6),
                 new Field('throwers', 'Who may throw in', InputType::Choice, default: 'all', choices: ['all' => 'All opponents', 'neighbours' => 'Defender neighbours only']),
-                new Field('transfer-first', 'Allow a transfer in the first bout', InputType::Boolean, default: true),
+                ...($this->transfer ? [
+                    new Field('transfer-first', 'Allow a transfer in the first bout', InputType::Boolean, default: true),
+                ] : []),
             ),
             [
                 'Dealer' => 'Personal shuffle choices; previous loser deals by default. Ordinary cutting is an optional house rule.',

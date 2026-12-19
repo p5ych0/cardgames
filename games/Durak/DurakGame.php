@@ -23,7 +23,7 @@ final class DurakGame extends CardGame implements RefundableBeforePlay
 {
     public function canRefundOriginalContributions(): bool
     {
-        return $this->state['hand'] === 1 && $this->state['bout'] === 1 && $this->table->ids('attack') === [];
+        return $this->state['hand'] === 1 && (new DealFlow($this))->pending();
     }
 
     public function view(Viewer $viewer): GameView

@@ -46,6 +46,11 @@ final readonly class TableIntegrity
             if ($plan->match->tableId !== $table->id || isset($ids[$plan->match->matchId])) {
                 throw new InvalidArgumentException('Duplicate settlement or another table in match history.');
             }
+            foreach ($plan->entries as $entry) {
+                if ($entry->house && $entry->playerId !== HouseAccount::forOwner($table->ownerId)) {
+                    throw new InvalidArgumentException('The recorded bank belongs to another table owner.');
+                }
+            }
             $ids[$plan->match->matchId] = true;
         }
         if ($table->settlement() !== null && $table->settlement()->match->toArray() !== $table->match()?->context->toArray()) {
@@ -64,7 +69,7 @@ final readonly class TableIntegrity
         if ($requiresHouse !== ($house !== null)) {
             throw new InvalidArgumentException('Unexpected or missing full house-bank reservation.');
         }
-        if ($house !== null && ($house->matchId !== $match->context->matchId || $house->request->playerId !== $table->ownerId
+        if ($house !== null && ($house->matchId !== $match->context->matchId || $house->request->playerId !== HouseAccount::forOwner($table->ownerId)
             || $house->request->tableId !== $table->id || $house->request->seatId !== 'house'
             || $house->request->amount->units !== FundingAmount::wholeChips($match->config->options['bank'])->units)
         ) {

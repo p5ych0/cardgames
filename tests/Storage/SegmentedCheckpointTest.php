@@ -8,6 +8,7 @@ use InvalidArgumentException;
 use P5ych0\CardGames\Game\GameSetup;
 use P5ych0\CardGames\Game\Player;
 use P5ych0\CardGames\Storage\CheckpointChunks;
+use P5ych0\CardGames\Storage\PrivateDocuments;
 use P5ych0\CardGames\Tests\Support\FilesystemTestCase;
 
 final class SegmentedCheckpointTest extends FilesystemTestCase
@@ -63,6 +64,37 @@ final class SegmentedCheckpointTest extends FilesystemTestCase
             } catch (InvalidArgumentException) {
                 self::assertSame('private', $chunks->decode($manifest));
             }
+        }
+    }
+
+    public function testOnlyACompleteManifestOwnsSegmentsForCleanup(): void
+    {
+        $chunks = new CheckpointChunks($this->directory);
+        $live = $chunks->encode('owned elsewhere');
+        $documents = new PrivateDocuments($this->directory);
+        $documents->create('ordinary', ['segments' => $live['segments']]);
+        $documents->update('ordinary', static fn (array $previous): array => ['updated' => true]);
+        self::assertSame('owned elsewhere', $chunks->decode($live));
+        self::assertSame(['updated' => true], $documents->load('ordinary'));
+    }
+
+    public function testMalformedManifestCannotBeReplacedOrTriggerPartialCleanup(): void
+    {
+        $documents = new PrivateDocuments($this->directory);
+        $documents->create('invalid', []);
+        $chunks = new CheckpointChunks($this->directory);
+        $manifest = $chunks->encode('untouched');
+        $bad = $manifest;
+        $bad['segments'][] = ['name' => 'bad'];
+        $file = $this->directory . '/invalid.json';
+        $json = json_encode($bad, JSON_THROW_ON_ERROR);
+        file_put_contents($file, $json);
+        try {
+            $documents->update('invalid', static fn (array $previous): array => []);
+            self::fail('Malformed pointer was overwritten.');
+        } catch (InvalidArgumentException) {
+            self::assertSame('untouched', $chunks->decode($manifest));
+            self::assertSame($json, file_get_contents($file));
         }
     }
 }

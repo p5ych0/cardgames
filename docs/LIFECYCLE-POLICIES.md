@@ -29,20 +29,32 @@ executable custom examples are `tests/Fixtures/LifecycleGame.php` and
 
 ## Table behavior
 
-- Before gameplay, cancellation still returns original contributions without
-  invoking a post-play cancellation policy. `RefundableBeforePlay` remains the
-  model's way to identify this boundary.
-- After gameplay, a model with `HandlesCancellation` handles the request. Without
-  that capability the table pauses and preserves the hand and reservations.
-- Expired waiting seats release their reservations. An active disconnect invokes
-  `HandlesTimeout`; without it the table pauses. Bundled games retain this pause
-  fallback unless the host explicitly supplies a variant with a capability.
+- Returning original contributions requires a nonterminal model implementing
+  `RefundableBeforePlay` and reporting a refundable state. A model wrapper must
+  implement this policy itself or forward it to its inner game. Session revision
+  zero alone cannot establish whether cards or commitments have been issued.
+  When the policy permits a refund, the host skips the post-play cancellation
+  policy.
+- A deal can cross the refund boundary before the first player command.
+  After gameplay begins, a model with `HandlesCancellation` handles the request.
+  Without this rule, participating owners of competitive or profile-reserved
+  tables cannot cancel or pause the game unilaterally. For other owners the
+  table pauses and preserves the hand and reservations.
+- A waiting seat that reaches the disconnect deadline releases its hold even
+  when the hold remains valid. An active disconnect invokes `HandlesTimeout`
+  at its deadline. Without it the table pauses. A reconnect before the next
+  maintenance sweep processes the same deadline in the command transaction.
 - A successful timeout is recorded per player and disconnect deadline in the
   private match checkpoint. Checkpoint arrays detach caller references, and invalid
   timeout identities or deadlines are rejected on restoration. Repeated expiry
   sweeps do not apply a handled timeout twice. A new
   disconnect after reconnection permits a new event. The seat remains disconnected
   until verified reconnection; handling a timeout does not restore its controller.
+- Schedulers can check `Table::expiryDue($now)` within the transaction before
+  issuing an expiry command. It includes waiting holds, waiting disconnects and
+  outstanding running-match timeouts. It excludes paused or settled matches and
+  already handled deadlines. An idle system expiry preserves the table revision
+  and still requires a matching expected revision.
 - Handled policies clear next-round consent. They cannot reuse readiness that was
   given for the state before an automatic move or cancellation decision.
 - A terminal policy result goes through the ordinary `ProvidesSettlement` or

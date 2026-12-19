@@ -17,8 +17,11 @@ final readonly class SettlementEntry
         public ?string $reservationId = null,
         public bool $house = false,
     ) {
-        foreach ([$playerId, $participationId, $seatId] as $id) {
-            Identifiers::require($id);
+        HouseAccount::requireRole($playerId, $house);
+        Identifiers::require($participationId);
+        Identifiers::require($seatId);
+        if ($house !== ($seatId === 'house')) {
+            throw new InvalidArgumentException('The settlement role and seat must agree.');
         }
         if ($reservationId !== null) {
             Identifiers::require($reservationId);

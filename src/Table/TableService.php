@@ -63,8 +63,7 @@ final readonly class TableService
     public function list(TableActor $actor, TableFilter $filter = new TableFilter()): array
     {
         $views = [];
-        foreach ($this->store->ids() as $id) {
-            $table = $this->store->find($id);
+        foreach ($this->tables() as $table) {
             if ($filter->accepts($table) && $this->access->visible($table, $actor, $this->clock->now())) {
                 $seat = $table->seat($actor->playerId);
                 if ($seat === null || $seat->controllerId === $actor->controllerId) {
@@ -76,12 +75,32 @@ final readonly class TableService
         return $views;
     }
 
-    public function execute(TableCommand $command, TableActor $actor): TableView
+    /** @return iterable<Table> */
+    private function tables(): iterable
+    {
+        if ($this->store instanceof TableScan && !$this->store->transaction()->active()) {
+            yield from $this->store->tables();
+
+            return;
+        }
+        foreach ($this->store->ids() as $id) {
+            yield $this->store->find($id);
+        }
+    }
+
+    public function execute(TableCommand $command, TableActor $actor): TableView|SeatReleased
     {
         return $this->change($command->tableId, $command->expectedRevision, $actor,
             function (Table $table) use ($command, $actor): void {
                 $this->commands->execute($table, $actor, $command);
-            }, $command->operation === TableOperation::Reconnect);
+            }, $command->operation);
+    }
+
+    public function disconnectParticipant(string $id, int $revision, TableActor $system, string $playerId): TableView
+    {
+        return $this->change($id, $revision, $system, function (Table $table) use ($system, $playerId): void {
+            $this->seating->disconnectParticipant($table, $system, $playerId);
+        });
     }
 
     public function configure(string $id, int $revision, TableActor $actor, TableConfig $config): TableView
@@ -107,20 +126,26 @@ final readonly class TableService
         return new InvitationGrant($invitation->id, $token, $expiresAt, $view);
     }
 
-    private function change(string $id, int $revision, TableActor $actor, Closure $operation, bool $reconnect = false): TableView
+    private function change(string $id, int $revision, TableActor $actor, Closure $operation, ?TableOperation $command = null): TableView|SeatReleased
     {
-        return $this->store->transaction()->run(function () use ($id, $revision, $actor, $operation, $reconnect): TableView {
+        return $this->store->transaction()->run(function () use ($id, $revision, $actor, $operation, $command): TableView|SeatReleased {
             $table = $this->store->find($id);
-            if (!$actor->isSystem() && !$reconnect) {
+            if (!$actor->isSystem() && $command !== TableOperation::Reconnect) {
                 $this->access->requireView($table, $actor, $this->clock->now());
             }
             if ($table->revision() !== $revision) {
                 throw new DomainException('The table changed. Read the current revision.');
             }
             $this->funding->requireAdapter($table->config());
+            if ($command === TableOperation::Expire && $actor->isSystem() && !$table->expiryDue($this->clock->now())) {
+                return $this->projection->view($table, $actor);
+            }
             $operation($table);
             $table->advance($revision);
             $this->store->save($table, $revision);
+            if (!$actor->isSystem() && !$this->access->visible($table, $actor, $this->clock->now())) {
+                return new SeatReleased($table->id, $table->revision());
+            }
 
             return $this->projection->view($table, $actor);
         });

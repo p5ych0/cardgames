@@ -91,7 +91,7 @@ final readonly class SettlementBuilder
         }
         $reserve = $match->houseReservation;
 
-        return [new SettlementEntry($table->ownerId, $reserve?->request->participationId ?? 'house-' . hash('sha256', $match->context->matchId),
+        return [new SettlementEntry(HouseAccount::forOwner($table->ownerId), $reserve?->request->participationId ?? 'house-' . hash('sha256', $match->context->matchId),
             'house', $initial, $this->amount($balance->remaining, $result->unit), $reserve?->request->id, true)];
     }
 

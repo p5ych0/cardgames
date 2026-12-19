@@ -70,16 +70,22 @@ final class TablePolicyTest extends TestCase
         $table = $s->send($table, $s->bob, TableOperation::ReadyNext, ['session_id' => $table->sessionId, 'round' => 1]);
         $table = $s->send($table, $s->alice, TableOperation::Disconnect);
         $early = $s->send($table, TableActor::system(), TableOperation::Expire);
+        self::assertSame($table->revision, $early->revision);
         self::assertSame(0, $early->sessionRevision);
+        self::assertFalse($s->store->find($table->id)->expiryDue($s->clock->now()));
         $s->clock->time += 120;
+        self::assertTrue($s->store->find($table->id)->expiryDue($s->clock->now()));
         $table = $s->send($early, TableActor::system(), TableOperation::Expire);
         self::assertSame(TableStatus::Running, $table->status);
+        self::assertFalse($s->store->find($table->id)->expiryDue($s->clock->now() + 600));
         self::assertSame(1, $table->sessionRevision);
         $match = $s->store->find($table->id)->match();
         self::assertSame([], $match->readyPlayers());
         self::assertSame('p1', $match->toArray()['session']['state']['timed_out']);
         self::assertSame($s->store->find($table->id)->seat($s->alice->playerId)->disconnectedUntil, $match->toArray()['session']['state']['deadline']);
+        $processed = $table->revision;
         $table = $s->send($table, TableActor::system(), TableOperation::Expire);
+        self::assertSame($processed, $table->revision);
         self::assertSame($match->toArray(), $s->store->find($table->id)->match()->toArray());
         $table = $s->send($table, $s->alice, TableOperation::Reconnect);
         $table = $s->send($table, $s->alice, TableOperation::Disconnect);
@@ -87,6 +93,23 @@ final class TablePolicyTest extends TestCase
         $table = $s->send($table, TableActor::system(), TableOperation::Expire);
         self::assertSame(2, $table->sessionRevision);
         self::assertCount(2, $s->funds->holds);
+    }
+
+    public function testLateReconnectProcessesDueTimeoutBeforeReplacingController(): void
+    {
+        [$s, $table] = $this->start();
+        $table = $s->send($table, $s->alice, TableOperation::Disconnect);
+        $s->clock->time += 120;
+        $new = TableActor::authenticated($s->alice->playerId, 'replacement', 'Alice');
+        $table = $s->send($table, $new, TableOperation::Reconnect);
+        self::assertSame(1, $table->sessionRevision);
+        self::assertSame(TableStatus::Settling, $table->status);
+        $table = $s->send($table, TableActor::system(), TableOperation::Expire);
+        self::assertSame(1, $table->sessionRevision);
+        $s->send($table, TableActor::system(), TableOperation::Settle);
+        self::assertSame(2980, $s->funds->available[$s->alice->playerId]);
+        self::assertSame(3020, $s->funds->available[$s->bob->playerId]);
+        self::assertSame([], $s->funds->holds);
     }
 
     #[DataProvider('failedEvents')]

@@ -11,6 +11,9 @@ options and model-specific restore checks define the supported profiles; the
 | --- | --- | --- |
 | Model protocol | Custom rosters, phases, actor-specific actions, hidden information, round and final scoring, exact fractions, ties and model-selected winners | `tests/Game/ProtocolValuesTest.php`, `tests/Games/ScoringConformanceTest.php`, `tests/Games/CouncilConformanceTest.php`, `tests/Games/DraftConformanceTest.php` |
 | Commands and persistence | Input types and limits, stale revisions, failed-action rollback, private checkpoint permissions, concurrent updates and safe replacement | `tests/Game/`, `tests/Input/`, `tests/Storage/`, `tests/Console/`, `scripts/check-cli.sh` |
+| Table lifecycle | Refund limits at first private deal, custom games without refund policies, disconnect and hold deadlines, private seat release, retry after rollback, repeated expiry | `tests/Table/CancellationBoundaryTest.php`, `tests/Table/TableConnectionTest.php`, `tests/Table/TablePolicyTest.php`, `tests/Table/TablePrivacyTest.php` |
+| Local catalogue | All eight profiles through first action and restore, reserved-looking table IDs, single-snapshot scans and Fiber isolation | `tests/Table/TableReplayRegressionTest.php`, `tests/Storage/SegmentedCheckpointTest.php` |
+| Blackjack balances | Dedicated house identity, historical account and seat validation, exact betting and insurance queues, underfunded seats | `tests/Table/TableBankTest.php`, `tests/Games/TwentyOne/BlackjackPendingCheckpointTest.php` |
 | Worker isolation | Fresh module factories, detached RNGs, interleaved Fibers, seven simultaneous profiles, reentrancy rejection and non-blocking checkpoint contention | `tests/Game/WorkerIsolationTest.php`, `tests/Game/BundledWorkerTest.php`, `tests/Storage/CoroutineStoreTest.php` |
 | Dealers | Personal first choice, keep/change, named custom strategies, automatic dealers, model-required cuts, replacement boundaries and saved histories | `tests/Components/DealerTest.php`, `tests/Components/DealerStateTest.php`, `tests/Games/DealingTest.php`, `tests/Games/DealerReplacementTest.php` |
 | Randomness | Saved streams, deterministic fixed orders, repeated physical cards, engine exhaustion and no shuffle during restore/view | `tests/Runtime/`, `tests/Games/Preferans/PreferansCheckpointTest.php` |
@@ -35,16 +38,16 @@ CI publishes the per-class HTML and Clover reports for inspection.
 
 ## Measured result
 
-The final Docker Compose gates passed with 826 tests and 7479 assertions,
-no failures, errors or skipped tests, and 292 PHP files with zero rule violations.
-Executable line coverage is 95.63% (4792/5011), rounded from Clover.
-The HTML report is `../coverage/run-4sGBlMOh/html/index.html`.
+The 19 December 2026 Docker Compose gate passed with 882 tests and 7745 assertions,
+no failures, errors or skipped tests, and 299 PHP files with zero rule violations.
+Executable line coverage is 95.97% (4903/5109), rounded from Clover.
+The local HTML report is `../coverage/run-vdeGMBKt/html/index.html`.
 
-New cases cover audit defects, long-match persistence, typed table funding,
-individual Holdem stacks, malformed saved allocations, private projections,
-negative bank coverage, rollback and request-owned validation caches. The separate
-PostgreSQL integration verifies real process races and live Swoole ownership.
-See [the consolidated results](LOBBY-PLAYER-VERIFICATION.md).
+The gate includes the 200-hand persistence test and CLI checks across separate
+processes. See the [performance report](reports/PERFORMANCE.md) for local
+listing and active-table measurements and the paired PHP shuffle runs. The
+[18 December consolidated report](LOBBY-PLAYER-VERIFICATION.md) records the
+earlier baseline across projects. The PostgreSQL and HTTP suites run separately.
 
 Uncovered lines remain visible in the per-file HTML report. PCOV measures lines,
 not branch coverage or proof of every game convention, filesystem failure or

@@ -21,7 +21,7 @@ final class ReservationLedger implements ReservationPort, MemoryParticipant
     public array $calls = [];
     public ?string $fail = null;
 
-    public function __construct(private readonly MemoryTransaction $unit)
+    public function __construct(private readonly MemoryTransaction $unit, private readonly MutableClock $clock)
     {
         $unit->enlist($this);
     }
@@ -63,13 +63,17 @@ final class ReservationLedger implements ReservationPort, MemoryParticipant
 
     public function release(PlayReservation $reservation, string $reason): void
     {
-        $this->calls[] = 'release';
+        $this->calls[] = 'release:' . $reason;
         $hold = $this->holds[$reservation->request->id] ?? throw new DomainException('Unknown hold.');
+        if ($reason === 'expired' && $hold['request']['expires_at'] > $this->clock->now()) {
+            throw new DomainException('A live reservation cannot expire before its deadline.');
+        }
         if ($hold['match'] !== null) {
             throw new DomainException('Active participation cannot be released.');
         }
         $this->available[$reservation->request->playerId] += $reservation->request->amount->units;
         unset($this->holds[$reservation->request->id]);
+        $this->inject('release');
     }
 
     public function settle(SettlementPlan $plan): void

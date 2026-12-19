@@ -71,7 +71,7 @@ seats leave after stock exhaustion. A simultaneous empty finish is a draw.
 | `attack-limit` | `6` | 1-6 attacks per bout |
 | `first-bout-limit` | `6` | An additional first-bout cap, e.g. `5` |
 | `throwers` | `all` | `all` or defender `neighbours` |
-| `transfer-first` | `true` | Permit first-bout transfers in the transfer profile |
+| `transfer-first` | `true` | Permit first-bout transfers. Only `durak-transfer` accepts this field |
 
 The initial dealer is the last configured seat. Each dealer chooses their saved
 shuffle before dealing clockwise from their left. Subsequent hands start left of the previous loser; after a draw the lowest-trump
@@ -280,6 +280,12 @@ three half-chip units per minimum whole-chip wager and funded seat; Ochko needs
 two. Sitting out releases unused protection. Splits, doubles and insurance still
 need their own available coverage. Each new round rechecks the exact bank balance;
 Ochko rotation skips bankers unable to cover the funded roster.
+
+A betting checkpoint must contain every seat in order from the current
+actor onward. The engine skips an underfunded participant when their turn
+arrives. Insurance follows the remaining bettors in order, excluding sit-outs
+and players who already decided. Restoring a shortened queue cannot increase
+the current player's maximum wager.
 
 The human banker in Ochko chooses a shuffle; Blackjack uses its configured
 `shuffle` (default `uniform`). Both default to `cut=true`, permitting 1 through

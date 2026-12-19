@@ -1,0 +1,541 @@
+{
+    "series": [
+        {
+            "size": 32,
+            "profile": "uniform",
+            "seed": 20261218,
+            "attempts": 25000,
+            "uncut": {
+                "suited": 5649,
+                "adjacent": 24213
+            },
+            "cut": {
+                "suited": 5624,
+                "adjacent": 24227
+            },
+            "seconds": 3.199960013
+        },
+        {
+            "size": 32,
+            "profile": "uniform",
+            "seed": 20261220,
+            "attempts": 25000,
+            "uncut": {
+                "suited": 5716,
+                "adjacent": 24144
+            },
+            "cut": {
+                "suited": 5634,
+                "adjacent": 24131
+            },
+            "seconds": 3.595091037
+        },
+        {
+            "size": 32,
+            "profile": "uniform",
+            "seed": 20261222,
+            "attempts": 25000,
+            "uncut": {
+                "suited": 5747,
+                "adjacent": 24187
+            },
+            "cut": {
+                "suited": 5631,
+                "adjacent": 24235
+            },
+            "seconds": 4.196257768
+        },
+        {
+            "size": 32,
+            "profile": "hindu-current",
+            "seed": 20261218,
+            "attempts": 25000,
+            "uncut": {
+                "suited": 12510,
+                "adjacent": 138974
+            },
+            "cut": {
+                "suited": 7888,
+                "adjacent": 134844
+            },
+            "seconds": 16.847318816
+        },
+        {
+            "size": 32,
+            "profile": "hindu-current",
+            "seed": 20261220,
+            "attempts": 25000,
+            "uncut": {
+                "suited": 12186,
+                "adjacent": 139207
+            },
+            "cut": {
+                "suited": 7960,
+                "adjacent": 135008
+            },
+            "seconds": 15.826579574
+        },
+        {
+            "size": 32,
+            "profile": "hindu-current",
+            "seed": 20261222,
+            "attempts": 25000,
+            "uncut": {
+                "suited": 12362,
+                "adjacent": 138820
+            },
+            "cut": {
+                "suited": 8002,
+                "adjacent": 134619
+            },
+            "seconds": 16.571173157
+        },
+        {
+            "size": 32,
+            "profile": "hindu-candidate",
+            "seed": 20261218,
+            "attempts": 25000,
+            "uncut": {
+                "suited": 5634,
+                "adjacent": 27804
+            },
+            "cut": {
+                "suited": 5651,
+                "adjacent": 27692
+            },
+            "seconds": 42.855952473
+        },
+        {
+            "size": 32,
+            "profile": "hindu-candidate",
+            "seed": 20261220,
+            "attempts": 25000,
+            "uncut": {
+                "suited": 5598,
+                "adjacent": 27479
+            },
+            "cut": {
+                "suited": 5561,
+                "adjacent": 27425
+            },
+            "seconds": 44.258081765
+        },
+        {
+            "size": 32,
+            "profile": "hindu-candidate",
+            "seed": 20261222,
+            "attempts": 25000,
+            "uncut": {
+                "suited": 5585,
+                "adjacent": 27616
+            },
+            "cut": {
+                "suited": 5667,
+                "adjacent": 27524
+            },
+            "seconds": 43.07890159
+        },
+        {
+            "size": 36,
+            "profile": "uniform",
+            "seed": 20261218,
+            "attempts": 25000,
+            "uncut": {
+                "suited": 5641,
+                "adjacent": 24133
+            },
+            "cut": {
+                "suited": 5689,
+                "adjacent": 24248
+            },
+            "seconds": 4.189325855
+        },
+        {
+            "size": 36,
+            "profile": "uniform",
+            "seed": 20261220,
+            "attempts": 25000,
+            "uncut": {
+                "suited": 5850,
+                "adjacent": 24167
+            },
+            "cut": {
+                "suited": 5809,
+                "adjacent": 24251
+            },
+            "seconds": 3.670973963
+        },
+        {
+            "size": 36,
+            "profile": "uniform",
+            "seed": 20261222,
+            "attempts": 25000,
+            "uncut": {
+                "suited": 5671,
+                "adjacent": 24317
+            },
+            "cut": {
+                "suited": 5629,
+                "adjacent": 24411
+            },
+            "seconds": 3.711414244
+        },
+        {
+            "size": 36,
+            "profile": "hindu-current",
+            "seed": 20261218,
+            "attempts": 25000,
+            "uncut": {
+                "suited": 14000,
+                "adjacent": 155009
+            },
+            "cut": {
+                "suited": 8638,
+                "adjacent": 150925
+            },
+            "seconds": 15.302672493
+        },
+        {
+            "size": 36,
+            "profile": "hindu-current",
+            "seed": 20261220,
+            "attempts": 25000,
+            "uncut": {
+                "suited": 13965,
+                "adjacent": 154685
+            },
+            "cut": {
+                "suited": 8755,
+                "adjacent": 150523
+            },
+            "seconds": 15.201996726
+        },
+        {
+            "size": 36,
+            "profile": "hindu-current",
+            "seed": 20261222,
+            "attempts": 25000,
+            "uncut": {
+                "suited": 14006,
+                "adjacent": 155203
+            },
+            "cut": {
+                "suited": 8563,
+                "adjacent": 151067
+            },
+            "seconds": 15.115281887
+        },
+        {
+            "size": 36,
+            "profile": "hindu-candidate",
+            "seed": 20261218,
+            "attempts": 25000,
+            "uncut": {
+                "suited": 5779,
+                "adjacent": 27976
+            },
+            "cut": {
+                "suited": 5704,
+                "adjacent": 27844
+            },
+            "seconds": 45.880114925
+        },
+        {
+            "size": 36,
+            "profile": "hindu-candidate",
+            "seed": 20261220,
+            "attempts": 25000,
+            "uncut": {
+                "suited": 5826,
+                "adjacent": 27823
+            },
+            "cut": {
+                "suited": 5748,
+                "adjacent": 27693
+            },
+            "seconds": 33.197773204
+        },
+        {
+            "size": 36,
+            "profile": "hindu-candidate",
+            "seed": 20261222,
+            "attempts": 25000,
+            "uncut": {
+                "suited": 5768,
+                "adjacent": 28242
+            },
+            "cut": {
+                "suited": 5692,
+                "adjacent": 28113
+            },
+            "seconds": 21.843290422
+        },
+        {
+            "size": 52,
+            "profile": "uniform",
+            "seed": 20261218,
+            "attempts": 25000,
+            "uncut": {
+                "suited": 5880,
+                "adjacent": 24433
+            },
+            "cut": {
+                "suited": 5807,
+                "adjacent": 24380
+            },
+            "seconds": 2.407670082
+        },
+        {
+            "size": 52,
+            "profile": "uniform",
+            "seed": 20261220,
+            "attempts": 25000,
+            "uncut": {
+                "suited": 6033,
+                "adjacent": 24496
+            },
+            "cut": {
+                "suited": 5915,
+                "adjacent": 24465
+            },
+            "seconds": 2.40899377
+        },
+        {
+            "size": 52,
+            "profile": "uniform",
+            "seed": 20261222,
+            "attempts": 25000,
+            "uncut": {
+                "suited": 5983,
+                "adjacent": 24333
+            },
+            "cut": {
+                "suited": 5834,
+                "adjacent": 24346
+            },
+            "seconds": 2.378718154
+        },
+        {
+            "size": 52,
+            "profile": "hindu-current",
+            "seed": 20261218,
+            "attempts": 25000,
+            "uncut": {
+                "suited": 19916,
+                "adjacent": 217134
+            },
+            "cut": {
+                "suited": 11416,
+                "adjacent": 213074
+            },
+            "seconds": 10.838247032
+        },
+        {
+            "size": 52,
+            "profile": "hindu-current",
+            "seed": 20261220,
+            "attempts": 25000,
+            "uncut": {
+                "suited": 19804,
+                "adjacent": 216992
+            },
+            "cut": {
+                "suited": 11486,
+                "adjacent": 212874
+            },
+            "seconds": 10.138878988
+        },
+        {
+            "size": 52,
+            "profile": "hindu-current",
+            "seed": 20261222,
+            "attempts": 25000,
+            "uncut": {
+                "suited": 19849,
+                "adjacent": 216579
+            },
+            "cut": {
+                "suited": 11567,
+                "adjacent": 212497
+            },
+            "seconds": 9.898833091
+        },
+        {
+            "size": 52,
+            "profile": "hindu-candidate",
+            "seed": 20261218,
+            "attempts": 25000,
+            "uncut": {
+                "suited": 6331,
+                "adjacent": 31289
+            },
+            "cut": {
+                "suited": 6143,
+                "adjacent": 31070
+            },
+            "seconds": 41.446004653
+        },
+        {
+            "size": 52,
+            "profile": "hindu-candidate",
+            "seed": 20261220,
+            "attempts": 25000,
+            "uncut": {
+                "suited": 6281,
+                "adjacent": 31171
+            },
+            "cut": {
+                "suited": 6133,
+                "adjacent": 30985
+            },
+            "seconds": 43.196969699
+        },
+        {
+            "size": 52,
+            "profile": "hindu-candidate",
+            "seed": 20261222,
+            "attempts": 25000,
+            "uncut": {
+                "suited": 6371,
+                "adjacent": 30692
+            },
+            "cut": {
+                "suited": 5977,
+                "adjacent": 30488
+            },
+            "seconds": 49.309160732
+        }
+    ],
+    "comparison": {
+        "uncut": {
+            "32": {
+                "reference": {
+                    "suited_rate": 0.22580645161290322,
+                    "mean_adjacent": 0.96875
+                },
+                "pooled": {
+                    "uniform": {
+                        "suited_rate": 0.22816,
+                        "mean_adjacent": 0.9672533333333333
+                    },
+                    "hindu-current": {
+                        "suited_rate": 0.4941066666666667,
+                        "mean_adjacent": 5.560013333333333
+                    },
+                    "hindu-candidate": {
+                        "suited_rate": 0.22422666666666666,
+                        "mean_adjacent": 1.10532
+                    }
+                },
+                "both_improved": true
+            },
+            "36": {
+                "reference": {
+                    "suited_rate": 0.22857142857142856,
+                    "mean_adjacent": 0.9722222222222222
+                },
+                "pooled": {
+                    "uniform": {
+                        "suited_rate": 0.22882666666666668,
+                        "mean_adjacent": 0.9682266666666667
+                    },
+                    "hindu-current": {
+                        "suited_rate": 0.5596133333333333,
+                        "mean_adjacent": 6.198626666666667
+                    },
+                    "hindu-candidate": {
+                        "suited_rate": 0.23164,
+                        "mean_adjacent": 1.1205466666666666
+                    }
+                },
+                "both_improved": true
+            },
+            "52": {
+                "reference": {
+                    "suited_rate": 0.23529411764705882,
+                    "mean_adjacent": 0.9807692307692307
+                },
+                "pooled": {
+                    "uniform": {
+                        "suited_rate": 0.23861333333333334,
+                        "mean_adjacent": 0.9768266666666666
+                    },
+                    "hindu-current": {
+                        "suited_rate": 0.7942533333333334,
+                        "mean_adjacent": 8.676066666666667
+                    },
+                    "hindu-candidate": {
+                        "suited_rate": 0.25310666666666665,
+                        "mean_adjacent": 1.2420266666666666
+                    }
+                },
+                "both_improved": true
+            }
+        },
+        "cut": {
+            "32": {
+                "reference": {
+                    "suited_rate": 0.22580645161290322,
+                    "mean_adjacent": 0.96875
+                },
+                "pooled": {
+                    "uniform": {
+                        "suited_rate": 0.22518666666666667,
+                        "mean_adjacent": 0.9679066666666667
+                    },
+                    "hindu-current": {
+                        "suited_rate": 0.318,
+                        "mean_adjacent": 5.392946666666667
+                    },
+                    "hindu-candidate": {
+                        "suited_rate": 0.22505333333333333,
+                        "mean_adjacent": 1.10188
+                    }
+                },
+                "both_improved": true
+            },
+            "36": {
+                "reference": {
+                    "suited_rate": 0.22857142857142856,
+                    "mean_adjacent": 0.9722222222222222
+                },
+                "pooled": {
+                    "uniform": {
+                        "suited_rate": 0.22836,
+                        "mean_adjacent": 0.9721333333333333
+                    },
+                    "hindu-current": {
+                        "suited_rate": 0.34608,
+                        "mean_adjacent": 6.033533333333334
+                    },
+                    "hindu-candidate": {
+                        "suited_rate": 0.22858666666666666,
+                        "mean_adjacent": 1.1153333333333333
+                    }
+                },
+                "both_improved": true
+            },
+            "52": {
+                "reference": {
+                    "suited_rate": 0.23529411764705882,
+                    "mean_adjacent": 0.9807692307692307
+                },
+                "pooled": {
+                    "uniform": {
+                        "suited_rate": 0.23408,
+                        "mean_adjacent": 0.97588
+                    },
+                    "hindu-current": {
+                        "suited_rate": 0.45958666666666664,
+                        "mean_adjacent": 8.5126
+                    },
+                    "hindu-candidate": {
+                        "suited_rate": 0.24337333333333333,
+                        "mean_adjacent": 1.2339066666666667
+                    }
+                },
+                "both_improved": true
+            }
+        }
+    }
+}

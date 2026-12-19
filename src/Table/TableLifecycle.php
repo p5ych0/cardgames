@@ -65,6 +65,9 @@ final readonly class TableLifecycle
         if ($table->match() === null || $table->status() === TableStatus::Settling) {
             throw new DomainException('There is no cancellable match.');
         }
+        if (!$table->match()->allowsCancellation($table->ownerId)) {
+            throw new DomainException('A participating owner cannot interrupt protected play without a model policy.');
+        }
         if ($table->match()->gameplayStarted()) {
             if ($table->match()->cancel()) {
                 $this->completeIfTerminal($table);
@@ -86,7 +89,7 @@ final readonly class TableLifecycle
             if ($table->status() !== TableStatus::Running) {
                 return;
             }
-            if ($seat->disconnectedUntil === null || $seat->disconnectedUntil > $this->clock->now()) {
+            if (!$seat->disconnectExpired($this->clock->now())) {
                 continue;
             }
             if (!$table->match()->timeout($seat->playerId, $seat->disconnectedUntil)) {

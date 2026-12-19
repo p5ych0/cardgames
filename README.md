@@ -1,4 +1,4 @@
-[![CI](https://github.com/p5ych0/cardgames/actions/workflows/ci.yml/badge.svg)](https://github.com/p5ych0/cardgames/actions/workflows/ci.yml) [![Coverage](https://img.shields.io/badge/coverage-95.63%25-brightgreen)](#development-and-coverage)
+[![CI](https://github.com/p5ych0/cardgames/actions/workflows/ci.yml/badge.svg)](https://github.com/p5ych0/cardgames/actions/workflows/ci.yml) [![Coverage](https://img.shields.io/badge/coverage-95.97%25-brightgreen)](#development-and-coverage)
 
 # CardGames
 
@@ -250,7 +250,8 @@ fixed for one session; models may track active/eliminated roles within it.
 match rosters, separate hand consent and exact settlement. Holdem supports fixed
 or individual contributions; practice and score-only play do not touch wallets.
 See [the table API and CLI](docs/TABLES.md), [worker ownership](docs/OCTANE.md),
-and [the complete local verification report](docs/LOBBY-PLAYER-VERIFICATION.md).
+the [local performance and shuffle results](docs/reports/PERFORMANCE.md) and
+the [18 December cross-project report](docs/LOBBY-PLAYER-VERIFICATION.md).
 The companion GamePlayer and GameLobby packages remain independent; their
 PostgreSQL reference application contains the cross-package adapters.
 
@@ -264,14 +265,20 @@ bash scripts/check.sh
 bash scripts/coverage.sh
 ```
 
-Validated with PHP 8.5.11, PHPUnit 13.5.4 and PCOV 1.0.12:
+Both Compose commands default to a 900-second Composer process timeout.
+The 200-hand Preferans regression can exceed Composer's usual 300 seconds.
+On slower or shared machines set `COMPOSER_PROCESS_TIMEOUT=1800` before
+either command. The full suite and code quality checks remain enabled.
+
+The 19 December 2026 gate used PHP 8.5.11, PHPUnit 13.5.4, PCOV 1.0.12
+and a process timeout of 1800 seconds.
 
 | Check | Result |
 | --- | --- |
-| PHPUnit | 826 tests, 7479 assertions |
+| PHPUnit | 882 tests, 7745 assertions |
 | Failures / errors / skipped | 0 / 0 / 0 |
-| Backend rules | 292 PHP files, 0 violations |
-| Line coverage | 95.63% (4792/5011) |
+| Backend rules | 299 PHP files, 0 violations |
+| Line coverage | 95.97% (4903/5109), rounded from Clover |
 
 Both commands run through Docker Compose without modifying the source tree or
 installing host dependencies. Checks include platform and Composer validation,
@@ -314,7 +321,3 @@ Contributor budgets and mandatory checks are in [AGENTS.md](AGENTS.md).
 ## License
 
 [MIT](LICENSE).
-
-For slower coverage workers, use `COMPOSER_PROCESS_TIMEOUT=900 bash scripts/coverage.sh`.
-The runner forwards this bounded Composer process limit into the container; the
-default remains 300 seconds. It does not change code budgets or omit test cases.

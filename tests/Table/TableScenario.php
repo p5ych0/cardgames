@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace P5ych0\CardGames\Tests\Table;
 
 use P5ych0\CardGames\Table\FundingTerms;
+use P5ych0\CardGames\Table\HouseAccount;
 use P5ych0\CardGames\Table\MemoryTableStore;
 use P5ych0\CardGames\Table\MemoryTransaction;
 use P5ych0\CardGames\Table\TableActor;
@@ -34,11 +35,12 @@ final readonly class TableScenario
         $unit = new MemoryTransaction();
         $this->store = new MemoryTableStore(new TableCodec($this->rules), $unit);
         $this->clock = new MutableClock();
-        $this->funds = new ReservationLedger($unit);
+        $this->funds = new ReservationLedger($unit, $this->clock);
         $this->owner = TableActor::authenticated('organizer', 'owner-controller', 'Organizer');
         $this->alice = TableActor::authenticated('123', 'alice-controller', 'Alice');
         $this->bob = TableActor::authenticated('7d1f2f50-590a-40e6-baf1-258fbd0b1969', 'bob-controller', 'Bob');
         $this->funds->available = [$this->owner->playerId => 20000, $this->alice->playerId => 3000, $this->bob->playerId => 3000];
+        $this->funds->available[HouseAccount::forOwner($this->owner->playerId)] = 20000;
         $this->service = new TableService($this->store, $this->rules, $this->clock, reservations: $this->funds);
     }
 

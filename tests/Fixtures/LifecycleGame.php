@@ -18,6 +18,7 @@ use P5ych0\CardGames\Game\GameView;
 use P5ych0\CardGames\Game\HandlesCancellation;
 use P5ych0\CardGames\Game\HandlesTimeout;
 use P5ych0\CardGames\Game\ProvidesSettlement;
+use P5ych0\CardGames\Game\RefundableBeforePlay;
 use P5ych0\CardGames\Game\RoundProgress;
 use P5ych0\CardGames\Game\Score;
 use P5ych0\CardGames\Game\ScoreValue;
@@ -26,7 +27,7 @@ use P5ych0\CardGames\Runtime\GameServices;
 use P5ych0\CardGames\Support\Validate;
 
 /** Custom rules exercise the host without tying lifecycle policy to a bundled game. */
-final class LifecycleGame implements Game, HandlesTimeout, HandlesCancellation, ProvidesSettlement
+final class LifecycleGame implements Game, HandlesTimeout, HandlesCancellation, ProvidesSettlement, RefundableBeforePlay
 {
     public function __construct(private readonly GameSetup $setup, private readonly GameServices $services,
         private int $turns = 0, private bool $finished = false, private ?string $timedOut = null, private ?int $deadline = null)
@@ -57,6 +58,11 @@ final class LifecycleGame implements Game, HandlesTimeout, HandlesCancellation, 
     public function cancel(): void
     {
         $this->resolve();
+    }
+
+    public function canRefundOriginalContributions(): bool
+    {
+        return !$this->finished && $this->turns === 0;
     }
 
     private function resolve(): void

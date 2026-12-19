@@ -133,8 +133,9 @@ final class PrivateDocuments
         }
         try {
             $checkpoint = json_decode($json, true, 64, JSON_THROW_ON_ERROR);
-            if (is_array($checkpoint) && isset($checkpoint['storage'])) {
-                $json = (new CheckpointChunks($this->directory))->decode($checkpoint);
+            $chunks = new CheckpointChunks($this->directory);
+            if (is_array($checkpoint) && $chunks->isManifest($checkpoint)) {
+                $json = $chunks->decode($checkpoint);
                 $checkpoint = json_decode($json, true, 64, JSON_THROW_ON_ERROR);
             }
         } catch (JsonException $error) {
@@ -152,6 +153,7 @@ final class PrivateDocuments
         $json = json_encode($document, JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE, 64) . "\n";
         $chunks = new CheckpointChunks($this->directory);
         $old = $create ? [] : json_decode(file_get_contents($path), true, 64, JSON_THROW_ON_ERROR);
+        $obsolete = $chunks->isManifest($old) ? $chunks->entries($old) : [];
         $manifest = strlen($json) > self::MAX_BYTES ? $chunks->encode($json) : [];
         try {
             $payload = $manifest === [] ? $json : json_encode($manifest, JSON_THROW_ON_ERROR) . "\n";
@@ -160,7 +162,7 @@ final class PrivateDocuments
             $chunks->remove($manifest['segments'] ?? []);
             throw $error;
         }
-        $chunks->remove($old['segments'] ?? []);
+        $chunks->remove($obsolete);
     }
 
     private function publish(string $path, string $json, bool $create): void
