@@ -38,10 +38,10 @@ CI publishes the per-class HTML and Clover reports for inspection.
 
 ## Measured result
 
-The 19 December 2026 Docker Compose gate passed with 882 tests and 7745 assertions,
-no failures, errors or skipped tests, and 299 PHP files with zero rule violations.
-Executable line coverage is 95.97% (4903/5109), rounded from Clover.
-The local HTML report is `../coverage/run-vdeGMBKt/html/index.html`.
+The 19 December 2026 Docker Compose gate passed with 893 tests and 7810 assertions,
+no failures, errors or skipped tests, and 301 PHP files with zero rule violations.
+Executable line coverage is 96.06% (4923/5125), rounded from Clover.
+The local HTML report is `../coverage/run-gsr19cards2/html/index.html`.
 
 The gate includes the 200-hand persistence test and CLI checks across separate
 processes. See the [performance report](reports/PERFORMANCE.md) for local
@@ -94,3 +94,12 @@ flows across separate processes. No host PHP installation is required.
 Worker lifetimes, factory contracts and persistence limits are documented in
 [long-lived worker safety](WORKER-SAFETY.md). The durable contributor policy is
 [AGENTS.md](../AGENTS.md).
+
+## Waiting seat recheck
+
+`WaitingHoldTest` uses the table clock to compare projected actions,
+readiness, a failed start, a change of terms and a new participation across
+the reservation deadline. A disconnected seat cannot leave until it reconnects.
+A late reconnect releases the expired seat. `WaitingSeatReleaseTest` covers
+the trusted host operation, including stale revisions and rollback. The host
+owns room admission decisions and supplies the ineligible participants.

@@ -68,10 +68,19 @@ participations; a later match requires a new roster and new reservations.
 ## Lifecycle
 
 Join creates the seat and hold atomically. Roster changes clear readiness. A
-configuration change releases waiting holds and clears all confirmations; only
-the participant's next explicit `ready` reserves the new contribution. Start
+configuration change removes overdue seats, releases the other waiting holds
+and clears all confirmations. Only a remaining participant's next explicit
+`ready` reserves the new contribution. Start
 requires every participant's consent, a permitted actual roster, current holds,
 and the owner or the configured unanimous-start system policy.
+
+Waiting deadlines are exclusive. For a 600-second reservation made at time T,
+an otherwise eligible roster can start at T+599. At T+600 and later the view
+reports the expired seat as unready and omits its readiness controls and the
+owner's start action, even before maintenance runs. Reading never moves funds.
+The connected player can leave, or maintenance can free the seat. A fresh join
+creates a new participation and hold. Neither `ready` nor a late reconnect
+renews the old one. Activated holds remain reserved until settlement.
 
 Game commands carry both table revision and session ID/revision. At Holdem hand
 boundaries, every funded participant confirms `ready-next` for that match and

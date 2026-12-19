@@ -23,7 +23,7 @@ final readonly class TableService
         ?ReservationPort $reservations = null, private ParticipationPolicy $policy = new LocalParticipationPolicy())
     {
         $this->access = new TableAccess();
-        $this->projection = new TableProjection();
+        $this->projection = new TableProjection($clock);
         $this->funding = new TableFunding($store->transaction(), $clock, $ids, $reservations);
         $this->seating = new TableSeating($rules, $this->funding, $ids, $clock, $policy, $this->access);
         $this->commands = new TableCommands($this->seating, new TableLifecycle($rules, $this->funding, $ids, $clock, $policy), $this->access);
@@ -94,6 +94,23 @@ final readonly class TableService
             function (Table $table) use ($command, $actor): void {
                 $this->commands->execute($table, $actor, $command);
             }, $command->operation);
+    }
+
+    /** The host checks admission under its own locks before withdrawing waiting seats. */
+    public function releaseWaitingSeats(string $id, int $revision, TableActor $system, string ...$players): void
+    {
+        if (!$system->isSystem() || $players === []) {
+            throw new DomainException('Only the system may release a nonempty set of waiting seats.');
+        }
+        $this->change($id, $revision, $system, function (Table $table) use ($players): void {
+            $table->requireWaiting();
+            $now = $this->clock->now();
+            foreach ($players as $player) {
+                $seat = $table->seat($player) ?? throw new DomainException('Unknown waiting seat.');
+                $this->funding->release($seat, $seat->waitingExpiry($now) ?? 'access_lost');
+                $table->remove($seat);
+            }
+        });
     }
 
     public function disconnectParticipant(string $id, int $revision, TableActor $system, string $playerId): TableView

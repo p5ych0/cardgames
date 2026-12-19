@@ -1,4 +1,4 @@
-[![CI](https://github.com/p5ych0/cardgames/actions/workflows/ci.yml/badge.svg)](https://github.com/p5ych0/cardgames/actions/workflows/ci.yml) [![Coverage](https://img.shields.io/badge/coverage-95.97%25-brightgreen)](#development-and-coverage)
+[![CI](https://github.com/p5ych0/cardgames/actions/workflows/ci.yml/badge.svg)](https://github.com/p5ych0/cardgames/actions/workflows/ci.yml) [![Coverage](https://img.shields.io/badge/coverage-96.06%25-brightgreen)](#development-and-coverage)
 
 # CardGames
 
@@ -275,10 +275,10 @@ and a process timeout of 1800 seconds.
 
 | Check | Result |
 | --- | --- |
-| PHPUnit | 882 tests, 7745 assertions |
+| PHPUnit | 893 tests, 7810 assertions |
 | Failures / errors / skipped | 0 / 0 / 0 |
-| Backend rules | 299 PHP files, 0 violations |
-| Line coverage | 95.97% (4903/5109), rounded from Clover |
+| Backend rules | 301 PHP files, 0 violations |
+| Line coverage | 96.06% (4923/5125), rounded from Clover |
 
 Both commands run through Docker Compose without modifying the source tree or
 installing host dependencies. Checks include platform and Composer validation,

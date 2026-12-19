@@ -36,7 +36,7 @@ final readonly class TableSeating
 
             return;
         }
-        $this->funding->release($seat, 'left');
+        $this->funding->release($seat, $seat->waitingExpiry($this->clock->now()) ?? 'left');
         $table->remove($seat);
     }
 
@@ -45,12 +45,11 @@ final readonly class TableSeating
         $table->requireWaiting();
         $seat = $table->seat($actor->playerId) ?? throw new DomainException('No seat belongs to this player.');
         $seat->requireController($actor);
+        if ($seat->waitingExpiry($this->clock->now()) !== null) {
+            throw new DomainException('This waiting seat has expired. Leave and join again.');
+        }
         if ($ready) {
             $this->policy->require($actor, $table->config(), 'ready');
-            if ($seat->reservation !== null && $seat->reservation->request->expiresAt <= $this->clock->now()) {
-                $this->funding->release($seat, 'expired');
-                $seat = $seat->funding($seat->buyIn, null);
-            }
             if ($seat->reservation === null) {
                 $seat = $this->funding->hold($table, $seat);
             }
@@ -63,6 +62,8 @@ final readonly class TableSeating
         $table->requireWaiting();
         $config = $this->rules->normalize($config);
         $this->funding->requireAdapter($config);
+        // A terms change must not erase a deadline and let an expired occupant renew.
+        $this->expire($table);
         foreach ($table->seats() as $seat) {
             if ($seat->number > $config->capacity()) {
                 throw new DomainException('The new capacity excludes an occupied seat.');
@@ -143,7 +144,7 @@ final readonly class TableSeating
     {
         if ($table->match() === null && $table->status() === TableStatus::Waiting) {
             foreach ($table->seats() as $seat) {
-                $this->funding->release($seat, 'closed');
+                $this->funding->release($seat, $seat->waitingExpiry($this->clock->now()) ?? 'closed');
                 $table->remove($seat);
             }
         }
